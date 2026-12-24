@@ -43,13 +43,21 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html
       lang="en"
+      data-scroll-behavior="smooth"
       className={`${dmSans.variable} ${bricolage.variable} ${geistMono.variable} h-full antialiased`}
     >
       <body className="min-h-full flex flex-col">
         <MotionProvider>
           <TooltipProvider>{children}</TooltipProvider>
         </MotionProvider>
-        <Toaster position="top-right" richColors closeButton />
+        {/* Offset below the sticky header so toasts never block the account/search controls. */}
+        <Toaster
+          position="top-right"
+          offset={{ top: 96, right: 20 }}
+          mobileOffset={{ top: 86, right: 12 }}
+          richColors
+          closeButton
+        />
       </body>
     </html>
   );

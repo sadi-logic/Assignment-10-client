@@ -11,7 +11,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ListingCard, type ListingCardData } from "@/components/home/listing-card";
+import { ListingCard, type ListingCardData } from "@/components/listings/listing-card";
 import {
   STAGGER,
   VIEWPORT_EARLY,

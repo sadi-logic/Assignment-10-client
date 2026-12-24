@@ -40,9 +40,11 @@ function normalizeCondition(value: string) {
 
 interface ListingCardProps {
   listing: ListingCardData;
+  /** Set for cards in the first row so above-the-fold images load eagerly. */
+  priority?: boolean;
 }
 
-export function ListingCard({ listing }: ListingCardProps) {
+export function ListingCard({ listing, priority = false }: ListingCardProps) {
   const [wished, setWished] = useState(false);
 
   const href = `/listings/${listing.id}`;
@@ -73,6 +75,7 @@ export function ListingCard({ listing }: ListingCardProps) {
                   alt={listing.title}
                   fill
                   sizes="(min-width: 1024px) 290px, (min-width: 640px) 46vw, 92vw"
+                  loading={priority ? "eager" : "lazy"}
                   className="object-cover"
                 />
               ) : (
