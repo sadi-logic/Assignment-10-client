@@ -1,0 +1,151 @@
+import { betterAuth } from "better-auth";
+import { mongodbAdapter } from "better-auth/adapters/mongodb";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { jwt } from "better-auth/plugins";
+import { db, client } from "./mongodb";
+
+const baseUrl = (process.env.BETTER_AUTH_URL || "http://localhost:3000").replace(/\/+$/, "");
+
+export const auth = betterAuth({
+  appName: "Bechedaw.com",
+  baseURL: baseUrl,
+  secret: process.env.BETTER_AUTH_SECRET,
+
+  database: mongodbAdapter(db, {
+    client,
+    usePlural: true, // users, sessions, accounts, verifications, jwks
+  }),
+
+  emailAndPassword: {
+    enabled: true,
+    minPasswordLength: 6,
+    autoSignIn: true,
+  },
+
+  user: {
+    additionalFields: {
+      role: {
+        type: "string",
+        required: false,
+        defaultValue: "user",
+        input: true,
+      },
+      sellerStatus: {
+        type: "string",
+        required: false,
+        input: true,
+      },
+      phone: {
+        type: "string",
+        required: false,
+        defaultValue: "",
+        input: true,
+      },
+      address: {
+        type: "string",
+        required: false,
+        defaultValue: "",
+        input: true,
+      },
+      profileImage: {
+        type: "string",
+        required: false,
+        defaultValue: "",
+        input: true,
+      },
+      businessName: {
+        type: "string",
+        required: false,
+        defaultValue: "",
+        input: true,
+      },
+      businessDescription: {
+        type: "string",
+        required: false,
+        defaultValue: "",
+        input: true,
+      },
+      isBanned: {
+        type: "boolean",
+        required: false,
+        defaultValue: false,
+        input: false,
+      },
+    },
+  },
+
+  databaseHooks: {
+    user: {
+      create: {
+        before: async (user) => {
+          const incoming = user as Record<string, unknown>;
+          const requestedRole = incoming.role;
+
+          // Only "user" (Buy) and "seller" (Sell) may self-register. Admin accounts
+          // can only be created via the seed script.
+          if (requestedRole === "admin") {
+            throw new APIError("BAD_REQUEST", {
+              message: "Invalid role selection.",
+            });
+          }
+
+          const role = requestedRole === "seller" ? "seller" : "user";
+
+          return {
+            data: {
+              ...incoming,
+              role,
+              sellerStatus: role === "seller" ? "pending" : undefined,
+              isBanned: false,
+            },
+          };
+        },
+      },
+    },
+  },
+
+  hooks: {
+    before: createAuthMiddleware(async (ctx) => {
+      // Enforce the assignment's password policy on registration:
+      // minimum 6 chars, at least one uppercase and one lowercase letter.
+      if (ctx.path === "/sign-up/email") {
+        const body = ctx.body as { password?: unknown } | undefined;
+        const password = typeof body?.password === "string" ? body.password : "";
+        const valid = /^(?=.*[a-z])(?=.*[A-Z]).{6,}$/.test(password);
+        if (!valid) {
+          throw new APIError("BAD_REQUEST", {
+            message:
+              "Password must be at least 6 characters and include at least one uppercase and one lowercase letter.",
+          });
+        }
+      }
+    }),
+  },
+
+  plugins: [
+    jwt({
+      jwt: {
+        issuer: baseUrl,
+        audience: baseUrl,
+        expirationTime: "1d",
+        definePayload: ({ user }) => {
+          const u = user as typeof user & {
+            role?: string;
+            sellerStatus?: string | null;
+          };
+          return {
+            id: u.id,
+            name: u.name,
+            email: u.email,
+            role: u.role ?? "user",
+            sellerStatus: u.sellerStatus ?? null,
+          };
+        },
+      },
+    }),
+  ],
+
+  trustedOrigins: [baseUrl],
+});
+
+export type AuthSession = typeof auth.$Infer.Session;

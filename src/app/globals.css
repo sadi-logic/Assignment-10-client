@@ -1,0 +1,194 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --font-sans: var(--font-dm-sans);
+  --font-display: var(--font-bricolage);
+  --font-mono: var(--font-geist-mono);
+  --font-heading: var(--font-bricolage);
+
+  --color-brand-teal: var(--brand-teal);
+  --color-brand-teal-dark: var(--brand-teal-dark);
+  --color-brand-teal-soft: var(--brand-teal-soft);
+  --color-brand-amber: var(--brand-amber);
+  --color-brand-amber-soft: var(--brand-amber-soft);
+  --color-brand-coral: var(--brand-coral);
+  --color-brand-cream: var(--brand-cream);
+  --color-brand-ink: var(--brand-ink);
+
+  --color-sidebar-ring: var(--sidebar-ring);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar: var(--sidebar);
+  --color-chart-5: var(--chart-5);
+  --color-chart-4: var(--chart-4);
+  --color-chart-3: var(--chart-3);
+  --color-chart-2: var(--chart-2);
+  --color-chart-1: var(--chart-1);
+  --color-ring: var(--ring);
+  --color-input: var(--input);
+  --color-border: var(--border);
+  --color-destructive: var(--destructive);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-accent: var(--accent);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-muted: var(--muted);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-secondary: var(--secondary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-primary: var(--primary);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-popover: var(--popover);
+  --color-card-foreground: var(--card-foreground);
+  --color-card: var(--card);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.2);
+  --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+:root {
+  /* Bechedaw brand palette: deep bazaar teal + warm saffron amber + cream */
+  --brand-teal: oklch(0.42 0.085 184);
+  --brand-teal-dark: oklch(0.31 0.065 186);
+  --brand-teal-soft: oklch(0.93 0.035 184);
+  --brand-amber: oklch(0.76 0.15 62);
+  --brand-amber-soft: oklch(0.95 0.055 78);
+  --brand-coral: oklch(0.64 0.17 32);
+  --brand-cream: oklch(0.975 0.015 90);
+  --brand-ink: oklch(0.24 0.025 200);
+
+  --background: oklch(0.985 0.012 92);
+  --foreground: oklch(0.24 0.025 200);
+  --card: oklch(0.998 0.004 92);
+  --card-foreground: oklch(0.24 0.025 200);
+  --popover: oklch(0.998 0.004 92);
+  --popover-foreground: oklch(0.24 0.025 200);
+  --primary: oklch(0.42 0.085 184);
+  --primary-foreground: oklch(0.985 0.01 92);
+  --secondary: oklch(0.945 0.022 92);
+  --secondary-foreground: oklch(0.3 0.03 195);
+  --muted: oklch(0.955 0.015 92);
+  --muted-foreground: oklch(0.5 0.022 192);
+  --accent: oklch(0.95 0.05 78);
+  --accent-foreground: oklch(0.34 0.07 55);
+  --destructive: oklch(0.58 0.22 27);
+  --border: oklch(0.9 0.018 90);
+  --input: oklch(0.885 0.018 90);
+  --ring: oklch(0.5 0.095 184);
+  --chart-1: oklch(0.5 0.095 184);
+  --chart-2: oklch(0.74 0.15 65);
+  --chart-3: oklch(0.62 0.17 30);
+  --chart-4: oklch(0.64 0.1 145);
+  --chart-5: oklch(0.45 0.09 255);
+  --radius: 0.8rem;
+  --sidebar: oklch(0.975 0.015 92);
+  --sidebar-foreground: oklch(0.24 0.025 200);
+  --sidebar-primary: oklch(0.42 0.085 184);
+  --sidebar-primary-foreground: oklch(0.985 0.01 92);
+  --sidebar-accent: oklch(0.93 0.04 184);
+  --sidebar-accent-foreground: oklch(0.3 0.06 186);
+  --sidebar-border: oklch(0.9 0.018 90);
+  --sidebar-ring: oklch(0.5 0.095 184);
+}
+
+.dark {
+  --brand-teal: oklch(0.68 0.1 184);
+  --brand-teal-dark: oklch(0.5 0.08 186);
+  --brand-teal-soft: oklch(0.28 0.04 185);
+  --brand-amber: oklch(0.78 0.15 65);
+  --brand-amber-soft: oklch(0.3 0.05 70);
+  --brand-coral: oklch(0.68 0.17 32);
+  --brand-cream: oklch(0.22 0.015 90);
+  --brand-ink: oklch(0.95 0.01 92);
+
+  --background: oklch(0.16 0.02 200);
+  --foreground: oklch(0.96 0.01 92);
+  --card: oklch(0.205 0.022 200);
+  --card-foreground: oklch(0.96 0.01 92);
+  --popover: oklch(0.205 0.022 200);
+  --popover-foreground: oklch(0.96 0.01 92);
+  --primary: oklch(0.68 0.1 184);
+  --primary-foreground: oklch(0.15 0.02 200);
+  --secondary: oklch(0.26 0.022 200);
+  --secondary-foreground: oklch(0.96 0.01 92);
+  --muted: oklch(0.26 0.022 200);
+  --muted-foreground: oklch(0.72 0.02 190);
+  --accent: oklch(0.3 0.05 70);
+  --accent-foreground: oklch(0.95 0.04 80);
+  --destructive: oklch(0.7 0.19 22);
+  --border: oklch(1 0 0 / 12%);
+  --input: oklch(1 0 0 / 16%);
+  --ring: oklch(0.68 0.1 184);
+  --chart-1: oklch(0.68 0.1 184);
+  --chart-2: oklch(0.78 0.15 65);
+  --chart-3: oklch(0.68 0.17 32);
+  --chart-4: oklch(0.72 0.11 145);
+  --chart-5: oklch(0.62 0.1 255);
+  --sidebar: oklch(0.19 0.02 200);
+  --sidebar-foreground: oklch(0.96 0.01 92);
+  --sidebar-primary: oklch(0.68 0.1 184);
+  --sidebar-primary-foreground: oklch(0.15 0.02 200);
+  --sidebar-accent: oklch(0.27 0.03 185);
+  --sidebar-accent-foreground: oklch(0.95 0.02 184);
+  --sidebar-border: oklch(1 0 0 / 12%);
+  --sidebar-ring: oklch(0.68 0.1 184);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    scroll-behavior: smooth;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    font-feature-settings: "ss01", "cv11";
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-display tracking-tight;
+  }
+  ::selection {
+    background: var(--brand-amber);
+    color: var(--brand-ink);
+  }
+}
+
+@layer components {
+  .container-page {
+    @apply mx-auto w-full max-w-7xl px-4 sm:px-6 lg:px-8;
+  }
+  .section-padding {
+    @apply py-16 sm:py-20 lg:py-24;
+  }
+  .eyebrow {
+    @apply inline-flex items-center gap-1.5 rounded-full bg-brand-teal-soft px-3 py-1 text-xs font-semibold uppercase tracking-[0.16em] text-primary;
+  }
+  .surface-card {
+    @apply rounded-2xl border border-border/80 bg-card text-card-foreground shadow-[0_1px_2px_rgba(15,60,58,0.04),0_12px_32px_-16px_rgba(15,60,58,0.18)];
+  }
+}
+
+@utility no-scrollbar {
+  scrollbar-width: none;
+  &::-webkit-scrollbar {
+    display: none;
+  }
+}
