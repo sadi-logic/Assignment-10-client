@@ -100,6 +100,113 @@ export function StatusBadge({
   );
 }
 
+type PillMeta = { label: string; className: string; dot: string };
+
+const ORDER_STATUS_STYLES: Record<string, PillMeta> = {
+  pending: {
+    label: "Awaiting payment",
+    className: "border-[#f5d9a8] bg-[#fff6e5] text-[#b54708]",
+    dot: "bg-[#dc6803]",
+  },
+  confirmed: {
+    label: "Confirmed",
+    className: "border-transparent bg-brand-lime/65 text-brand-plum",
+    dot: "bg-brand-plum",
+  },
+  shipped: {
+    label: "Shipped",
+    className: "border-brand-violet/25 bg-brand-violet/15 text-brand-violet",
+    dot: "bg-brand-violet",
+  },
+  delivered: {
+    label: "Delivered",
+    className: "border-transparent bg-brand-plum text-brand-cream",
+    dot: "bg-brand-lime",
+  },
+  cancelled: {
+    label: "Cancelled",
+    className: "border-brand-border bg-brand-cream text-brand-muted",
+    dot: "bg-brand-muted",
+  },
+  refunded: {
+    label: "Refunded",
+    className: "border-[#fecdca] bg-[#fef3f2] text-[#b42318]",
+    dot: "bg-[#d92d20]",
+  },
+};
+
+const PAYMENT_STATUS_STYLES: Record<string, PillMeta> = {
+  paid: {
+    label: "Paid",
+    className: "border-transparent bg-brand-lime/65 text-brand-plum",
+    dot: "bg-brand-plum",
+  },
+  unpaid: {
+    label: "Unpaid",
+    className: "border-brand-border bg-brand-cream text-brand-muted",
+    dot: "bg-brand-muted",
+  },
+  failed: {
+    label: "Payment failed",
+    className: "border-[#fecdca] bg-[#fef3f2] text-[#b42318]",
+    dot: "bg-[#d92d20]",
+  },
+  refunded: {
+    label: "Payment refunded",
+    className: "border-[#f5d9a8] bg-[#fff6e5] text-[#b54708]",
+    dot: "bg-[#dc6803]",
+  },
+};
+
+function Pill({ meta, className }: { meta: PillMeta; className?: string }) {
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.12em]",
+        meta.className,
+        className
+      )}
+    >
+      <span className={cn("size-1.5 rounded-full", meta.dot)} aria-hidden />
+      {meta.label}
+    </span>
+  );
+}
+
+/** Order lifecycle pill (pending -> confirmed -> shipped -> delivered, or cancelled/refunded). */
+export function OrderStatusBadge({
+  status,
+  className,
+}: {
+  status: string;
+  className?: string;
+}) {
+  const key = status.toLowerCase();
+  const meta = ORDER_STATUS_STYLES[key] ?? {
+    label: key ? key.replace(/-/g, " ") : "Unknown",
+    className: "border-brand-border bg-brand-cream text-brand-muted",
+    dot: "bg-brand-muted",
+  };
+  return <Pill meta={meta} className={className} />;
+}
+
+/** Payment state pill (paid, unpaid, failed or refunded). */
+export function PaymentStatusBadge({
+  status,
+  className,
+}: {
+  status: string;
+  className?: string;
+}) {
+  const key = status.toLowerCase();
+  const meta = PAYMENT_STATUS_STYLES[key] ?? {
+    label: key ? key.replace(/-/g, " ") : "Unknown",
+    className: "border-brand-border bg-brand-cream text-brand-muted",
+    dot: "bg-brand-muted",
+  };
+  return <Pill meta={meta} className={className} />;
+}
+
 /* ------------------------------------------------------------------ */
 /* Empty / error / locked state panel                                  */
 /* ------------------------------------------------------------------ */

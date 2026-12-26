@@ -371,7 +371,17 @@ export interface AdminStats {
     active: number;
     featured: number;
   };
-  orders: { total: number; pending: number };
+  orders: {
+    total: number;
+    pending: number;
+    confirmed: number;
+    shipped: number;
+    delivered: number;
+    cancelled: number;
+    refunded: number;
+    paid: number;
+    paidVolume: number;
+  };
 }
 
 export function normalizeAdminStats(payload: unknown): AdminStats | null {
@@ -405,9 +415,314 @@ export function normalizeAdminStats(payload: unknown): AdminStats | null {
       active: num(listings.active),
       featured: num(listings.featured),
     },
-    orders: { total: num(orders.total), pending: num(orders.pending) },
+    orders: {
+      total: num(orders.total),
+      pending: num(orders.pending),
+      confirmed: num(orders.confirmed),
+      shipped: num(orders.shipped),
+      delivered: num(orders.delivered),
+      cancelled: num(orders.cancelled),
+      refunded: num(orders.refunded),
+      paid: num(orders.paid),
+      paidVolume: num(orders.paidVolume),
+    },
   };
   return stats;
+}
+
+/* ------------------------------------------------------------------ */
+/* Orders (buyer, seller + admin views)                                */
+/* ------------------------------------------------------------------ */
+
+export type OrderStatus =
+  | "pending"
+  | "confirmed"
+  | "shipped"
+  | "delivered"
+  | "cancelled"
+  | "refunded";
+
+export type OrderPaymentStatus = "unpaid" | "paid" | "failed" | "refunded";
+export type OrderStatusFilter = "all" | OrderStatus;
+export type OrderPaymentFilter = "all" | OrderPaymentStatus;
+
+const ORDER_STATUS_VALUES: readonly OrderStatus[] = [
+  "pending",
+  "confirmed",
+  "shipped",
+  "delivered",
+  "cancelled",
+  "refunded",
+];
+const PAYMENT_STATUS_VALUES: readonly OrderPaymentStatus[] = [
+  "unpaid",
+  "paid",
+  "failed",
+  "refunded",
+];
+
+function asOrderStatus(value: unknown): OrderStatus {
+  const key = str(value).toLowerCase();
+  return (ORDER_STATUS_VALUES as readonly string[]).includes(key)
+    ? (key as OrderStatus)
+    : "pending";
+}
+
+function asPaymentStatus(value: unknown): OrderPaymentStatus {
+  const key = str(value).toLowerCase();
+  return (PAYMENT_STATUS_VALUES as readonly string[]).includes(key)
+    ? (key as OrderPaymentStatus)
+    : "unpaid";
+}
+
+/** Normalise a `?status=` query value for order tabs. */
+export function parseOrderStatusFilter(value: unknown): OrderStatusFilter {
+  const key = str(value).toLowerCase();
+  return (ORDER_STATUS_VALUES as readonly string[]).includes(key)
+    ? (key as OrderStatus)
+    : "all";
+}
+
+/** Normalise a `?paymentStatus=` query value for the admin order filter. */
+export function parseOrderPaymentFilter(value: unknown): OrderPaymentFilter {
+  const key = str(value).toLowerCase();
+  return (PAYMENT_STATUS_VALUES as readonly string[]).includes(key)
+    ? (key as OrderPaymentStatus)
+    : "all";
+}
+
+export interface OrderPerson {
+  id: string;
+  name: string;
+  email: string;
+  image: string;
+  businessName: string;
+}
+
+export interface OrderListing {
+  id: string;
+  title: string;
+  images: string[];
+  image: string;
+  price: number;
+  condition: string;
+  location: string;
+  status: string;
+}
+
+export interface OrderPaymentSummary {
+  transactionId: string;
+  method: string;
+  status: string;
+  amount: number;
+  createdAt: string;
+}
+
+export interface MarketplaceOrder {
+  id: string;
+  buyerId: string;
+  sellerId: string;
+  listingId: string;
+  buyer: OrderPerson | null;
+  seller: OrderPerson | null;
+  listing: OrderListing | null;
+  amount: number;
+  currency: string;
+  status: OrderStatus;
+  paymentStatus: OrderPaymentStatus;
+  shippingAddress: string;
+  trackingNote: string;
+  paidAt: string | null;
+  shippedAt: string | null;
+  deliveredAt: string | null;
+  cancelledAt: string | null;
+  createdAt: string;
+  updatedAt: string;
+  payment: OrderPaymentSummary | null;
+}
+
+function normalizeOrderPerson(raw: unknown): OrderPerson | null {
+  if (!isRecord(raw)) return null;
+  const id = firstStr(raw.id, raw._id);
+  const name = str(raw.name);
+  const email = str(raw.email);
+  if (!id && !name && !email) return null;
+  return {
+    id,
+    name,
+    email,
+    image: str(raw.image),
+    businessName: str(raw.businessName),
+  };
+}
+
+function normalizeOrderListing(raw: unknown): OrderListing | null {
+  if (!isRecord(raw)) return null;
+  const id = firstStr(raw.id, raw._id);
+  const title = str(raw.title);
+  if (!id && !title) return null;
+  const images = Array.isArray(raw.images)
+    ? raw.images.filter(
+        (value): value is string => typeof value === "string" && value.trim().length > 0
+      )
+    : [];
+  const price = Number(raw.price);
+  return {
+    id,
+    title,
+    images,
+    image: str(raw.image) || images[0] || "",
+    price: Number.isFinite(price) ? price : 0,
+    condition: str(raw.condition),
+    location: str(raw.location),
+    status: str(raw.status).toLowerCase(),
+  };
+}
+
+function normalizeOrderPayment(raw: unknown): OrderPaymentSummary | null {
+  if (!isRecord(raw)) return null;
+  const amount = Number(raw.amount);
+  return {
+    transactionId: str(raw.transactionId),
+    method: str(raw.method),
+    status: str(raw.status).toLowerCase(),
+    amount: Number.isFinite(amount) ? amount : 0,
+    createdAt: str(raw.createdAt),
+  };
+}
+
+function nullableDate(value: unknown): string | null {
+  return str(value) || null;
+}
+
+export function normalizeOrder(raw: unknown): MarketplaceOrder | null {
+  if (!isRecord(raw)) return null;
+  const id = firstStr(raw.id, raw._id);
+  if (!id) return null;
+  const amount = Number(raw.amount);
+  return {
+    id,
+    buyerId: firstStr(raw.buyerId, isRecord(raw.buyer) ? raw.buyer.id : ""),
+    sellerId: firstStr(raw.sellerId, isRecord(raw.seller) ? raw.seller.id : ""),
+    listingId: firstStr(raw.listingId, isRecord(raw.listing) ? raw.listing.id : ""),
+    buyer: normalizeOrderPerson(raw.buyer),
+    seller: normalizeOrderPerson(raw.seller),
+    listing: normalizeOrderListing(raw.listing),
+    amount: Number.isFinite(amount) ? amount : 0,
+    currency: str(raw.currency) || "BDT",
+    status: asOrderStatus(raw.status),
+    paymentStatus: asPaymentStatus(raw.paymentStatus),
+    shippingAddress: str(raw.shippingAddress),
+    trackingNote: str(raw.trackingNote),
+    paidAt: nullableDate(raw.paidAt),
+    shippedAt: nullableDate(raw.shippedAt),
+    deliveredAt: nullableDate(raw.deliveredAt),
+    cancelledAt: nullableDate(raw.cancelledAt),
+    createdAt: str(raw.createdAt),
+    updatedAt: str(raw.updatedAt),
+    payment: normalizeOrderPayment(raw.payment),
+  };
+}
+
+export interface OrderStatusCounts {
+  all: number;
+  pending: number;
+  confirmed: number;
+  shipped: number;
+  delivered: number;
+  cancelled: number;
+  refunded: number;
+}
+
+function normalizeOrderCounts(raw: unknown): OrderStatusCounts {
+  const record = isRecord(raw) ? raw : {};
+  const pick = (key: string) => {
+    const value = Number(record[key]);
+    return Number.isFinite(value) && value > 0 ? value : 0;
+  };
+  const counts: OrderStatusCounts = {
+    all: pick("all"),
+    pending: pick("pending"),
+    confirmed: pick("confirmed"),
+    shipped: pick("shipped"),
+    delivered: pick("delivered"),
+    cancelled: pick("cancelled"),
+    refunded: pick("refunded"),
+  };
+  if (counts.all === 0) {
+    counts.all =
+      counts.pending +
+      counts.confirmed +
+      counts.shipped +
+      counts.delivered +
+      counts.cancelled +
+      counts.refunded;
+  }
+  return counts;
+}
+
+export interface OrdersResult {
+  orders: MarketplaceOrder[];
+  counts: OrderStatusCounts;
+  pagination: Pagination;
+}
+
+export interface SellerOrdersResult extends OrdersResult {
+  paidTotal: number;
+}
+
+export interface AdminOrdersResult extends OrdersResult {
+  summary: { paidVolume: number; paidOrders: number };
+}
+
+function normalizeOrdersRoot(payload: unknown, fallbackLimit: number): OrdersResult {
+  const root = isRecord(payload) ? payload : {};
+  const rawList = Array.isArray(root.orders) ? root.orders : [];
+  const orders = rawList
+    .map(normalizeOrder)
+    .filter((item): item is MarketplaceOrder => item !== null);
+  const pagination = normalizePagination(root.pagination, {
+    page: 1,
+    limit: fallbackLimit,
+    count: orders.length,
+  });
+  return { orders, counts: normalizeOrderCounts(root.counts), pagination };
+}
+
+/** `/api/orders` - the signed-in buyer's orders. */
+export function normalizeOrdersPayload(payload: unknown): OrdersResult {
+  return normalizeOrdersRoot(payload, 8);
+}
+
+/** `/api/seller/orders` - incoming sales + paid total. */
+export function normalizeSellerOrdersPayload(payload: unknown): SellerOrdersResult {
+  const root = normalizeOrdersRoot(payload, 8);
+  const rawTotal = isRecord(payload) ? Number(payload.paidTotal) : 0;
+  return {
+    ...root,
+    paidTotal: Number.isFinite(rawTotal) && rawTotal > 0 ? rawTotal : 0,
+  };
+}
+
+/** `/api/admin/orders` - marketplace-wide oversight + paid volume summary. */
+export function normalizeAdminOrdersPayload(payload: unknown): AdminOrdersResult {
+  const root = normalizeOrdersRoot(payload, 10);
+  const summary = isRecord(payload) && isRecord(payload.summary) ? payload.summary : {};
+  const paidVolume = Number(summary.paidVolume);
+  const paidOrders = Number(summary.paidOrders);
+  return {
+    ...root,
+    summary: {
+      paidVolume: Number.isFinite(paidVolume) && paidVolume > 0 ? paidVolume : 0,
+      paidOrders: Number.isFinite(paidOrders) && paidOrders > 0 ? paidOrders : 0,
+    },
+  };
+}
+
+/** Single-order responses (`{ order }`) used by detail + checkout confirm views. */
+export function normalizeOrderPayload(payload: unknown): MarketplaceOrder | null {
+  if (!isRecord(payload)) return null;
+  return normalizeOrder(isRecord(payload.order) ? payload.order : payload);
 }
 
 /* ------------------------------------------------------------------ */

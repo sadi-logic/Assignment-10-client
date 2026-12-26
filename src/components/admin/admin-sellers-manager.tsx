@@ -24,7 +24,7 @@ import {
   StatusBadge,
   getInitials,
 } from "@/components/dashboard/ui";
-import { Pagination } from "@/components/seller/seller-listings-manager";
+import { Pagination } from "@/components/dashboard/pagination";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,

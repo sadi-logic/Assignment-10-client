@@ -37,6 +37,24 @@ export function listedAgo(iso: string): string {
   return `Listed ${years} year${years === 1 ? "" : "s"} ago`;
 }
 
+/** Short human reference for an order id, e.g. `#A1B2C3`. */
+export function formatOrderRef(id: string): string {
+  return id ? `#${id.slice(-6).toUpperCase()}` : "";
+}
+
+/** Full date + time label for order timelines, e.g. `26 Dec 2026, 14:46`. */
+export function formatDateTime(iso: string): string {
+  const date = new Date(iso);
+  if (!iso || Number.isNaN(date.getTime())) return "";
+  return date.toLocaleString("en-GB", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
 export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
   return `${countFormatter.format(count)} ${count === 1 ? singular : plural}`;
 }
