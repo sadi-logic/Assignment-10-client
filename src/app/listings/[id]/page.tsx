@@ -222,7 +222,12 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
                     </p>
 
                     <div className="mt-5">
-                      <BuyNowButton listingId={listing.id} />
+                      <BuyNowButton
+                        listingId={listing.id}
+                        title={listing.title}
+                        price={listing.price}
+                        image={listing.images[0] ?? ""}
+                      />
                     </div>
 
                     {listing.seller && (
