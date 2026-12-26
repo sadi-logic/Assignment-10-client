@@ -54,7 +54,7 @@ const STEPS = [
   {
     number: "04",
     title: "Sell locally",
-    text: "Approved sellers can publish straight away. Order management and secure checkout are arriving next.",
+    text: "Approved sellers can publish straight away and manage paid orders from their seller dashboard, with buyers checking out securely through Stripe.",
     icon: Handshake,
   },
 ] as const;

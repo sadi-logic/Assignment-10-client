@@ -413,7 +413,7 @@ export function ProfileForm() {
                 <FieldError id="profile-address-error">{errors.address.message}</FieldError>
               ) : (
                 <p id="profile-address-hint" className="text-xs leading-relaxed text-brand-muted">
-                  Pre-fills your delivery details when secure checkout opens. Up to 200 characters.
+                  Pre-fills your delivery details at secure checkout. Up to 200 characters.
                 </p>
               )}
             </div>

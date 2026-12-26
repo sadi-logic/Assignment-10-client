@@ -51,16 +51,16 @@ const ROADMAP = [
     text: "Explore approved listings by category, price, condition and location. Apply for a verified shop and manage your items from a seller dashboard — with an admin review behind every step.",
   },
   {
-    status: "Next release",
-    tone: "next",
+    status: "Live now",
+    tone: "live",
     title: "Secure checkout & order tracking",
-    text: "Stripe-powered payments, buyer and seller order dashboards, and clear status updates from payment through pickup.",
+    text: "Stripe-powered payments in BDT, buyer and seller order dashboards, optional handover notes and clear status updates from payment through delivery.",
   },
   {
     status: "In the works",
     tone: "soon",
     title: "AI shopping assistant & reviews",
-    text: "Describe what you're looking for in plain language and get matched with approved listings — plus real buyer reviews once orders are live.",
+    text: "Describe what you're looking for in plain language and get matched with approved listings - plus real buyer reviews from completed orders.",
   },
 ] as const;
 
@@ -211,18 +211,14 @@ export default function AboutPage() {
                     className={
                       phase.tone === "live"
                         ? "inline-flex items-center gap-1.5 rounded-full bg-brand-lime/60 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-plum"
-                        : phase.tone === "next"
-                          ? "inline-flex items-center gap-1.5 rounded-full bg-brand-violet/10 px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-violet"
-                          : "inline-flex items-center gap-1.5 rounded-full bg-brand-cream px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-muted"
+                        : "inline-flex items-center gap-1.5 rounded-full bg-brand-cream px-3 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-muted"
                     }
                   >
                     <span
                       className={
                         phase.tone === "live"
                           ? "size-1.5 rounded-full bg-brand-plum"
-                          : phase.tone === "next"
-                            ? "size-1.5 rounded-full bg-brand-violet"
-                            : "size-1.5 rounded-full bg-brand-muted"
+                          : "size-1.5 rounded-full bg-brand-muted"
                       }
                       aria-hidden
                     />

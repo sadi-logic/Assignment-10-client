@@ -21,7 +21,7 @@ export default async function ProfilePage() {
             </>
           }
           title="Profile settings"
-          description="Keep your name, contact details and photo up to date. These details are used for order updates and pickups once checkout opens."
+          description="Keep your name, contact details and photo up to date. These details are used for order updates, secure checkout and pickups."
         />
         <ProfileForm />
       </div>
