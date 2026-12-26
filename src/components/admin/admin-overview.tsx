@@ -443,17 +443,21 @@ export function AdminOverview({ name }: { name: string }) {
                 </h2>
                 <p className="mt-1 max-w-xl text-sm leading-relaxed text-brand-muted">
                   {data.stats.orders.total === 0
-                    ? "No orders have been placed yet. Secure checkout with Stripe is the next release — this panel will then track payments and disputes."
-                    : `${plural(data.stats.orders.total, "order")} so far, with ${
-                        data.stats.orders.pending
-                      } still awaiting confirmation.`}
+                    ? "No orders yet. When buyers check out with Stripe, paid orders, handovers and refunds will be tracked here."
+                    : `${plural(data.stats.orders.total, "order")} so far: ${formatCount(
+                        data.stats.orders.paid
+                      )} paid (${formatPrice(data.stats.orders.paidVolume)}), ${formatCount(
+                        data.stats.orders.delivered
+                      )} delivered and ${formatCount(
+                        data.stats.orders.confirmed + data.stats.orders.shipped
+                      )} still awaiting delivery.`}
                 </p>
               </div>
             </div>
             <div className="flex shrink-0 items-center gap-2.5">
               <span className="rounded-full bg-brand-cream px-3.5 py-2 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-violet">
-                {formatCount(data.stats.orders.total)} total ·{" "}
-                {formatCount(data.stats.orders.pending)} pending
+                {formatCount(data.stats.orders.total)} total {"\u00b7"}{" "}
+                {formatPrice(data.stats.orders.paidVolume)} collected
               </span>
               <Button asChild variant="outline" className={`${OUTLINE} h-10 px-4 text-[13px]`}>
                 <Link href="/dashboard/admin/orders">View orders</Link>

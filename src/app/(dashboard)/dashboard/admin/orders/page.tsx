@@ -1,30 +1,35 @@
 import type { Metadata } from "next";
-import { Receipt } from "lucide-react";
+import { AdminOrdersManager } from "@/components/admin/admin-orders-manager";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import { DashboardHeader } from "@/components/dashboard/ui";
-import { OrdersEmpty } from "@/components/dashboard/orders-empty";
+import {
+  parseOrderPaymentFilter,
+  parseOrderStatusFilter,
+} from "@/lib/dashboard-api";
 import { requireRole } from "@/lib/dashboard";
 
 export const metadata: Metadata = { title: "Order Oversight" };
 
-export default async function AdminOrdersPage() {
+interface AdminOrdersPageProps {
+  searchParams: Promise<{ status?: string | string[]; paymentStatus?: string | string[] }>;
+}
+
+export default async function AdminOrdersPage({ searchParams }: AdminOrdersPageProps) {
   const user = await requireRole("admin", "/dashboard/admin/orders");
+  const params = await searchParams;
+  const rawStatus = Array.isArray(params.status) ? params.status[0] : params.status;
+  const rawPaymentStatus = Array.isArray(params.paymentStatus)
+    ? params.paymentStatus[0]
+    : params.paymentStatus;
+  const initialStatus = parseOrderStatusFilter(rawStatus);
+  const initialPaymentStatus = parseOrderPaymentFilter(rawPaymentStatus);
 
   return (
     <DashboardShell role="admin" user={user}>
-      <div className="space-y-6">
-        <DashboardHeader
-          eyebrow={
-            <>
-              <Receipt className="size-3.5" aria-hidden />
-              Admin console
-            </>
-          }
-          title="Orders"
-          description="Monitor payments and step into disputes once secure checkout goes live."
-        />
-        <OrdersEmpty audience="admin" />
-      </div>
+      <AdminOrdersManager
+        key={`${initialStatus}:${initialPaymentStatus}`}
+        initialStatus={initialStatus}
+        initialPaymentStatus={initialPaymentStatus}
+      />
     </DashboardShell>
   );
 }
