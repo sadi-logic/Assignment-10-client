@@ -10,7 +10,7 @@ import {
 } from "lucide-react";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { DashboardHeader, getInitials } from "@/components/dashboard/ui";
-import { OrdersEmpty } from "@/components/dashboard/orders-empty";
+import { BuyerOrdersPreview } from "@/components/orders/buyer-orders-preview";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { requireRole } from "@/lib/dashboard";
@@ -36,7 +36,7 @@ const QUICK_LINKS = [
     href: "/dashboard/user/orders",
     icon: ShoppingBag,
     title: "My orders",
-    text: "Payments, delivery progress and seller updates will all be tracked here once secure checkout opens.",
+    text: "Receipts, delivery progress and seller handover updates for every purchase, all in one place.",
     cta: "View my orders",
   },
   {
@@ -188,8 +188,8 @@ export default async function BuyerDashboardPage() {
               </dl>
 
               <p className="mt-4 text-xs leading-relaxed text-brand-muted">
-                Adding your phone and address now means sellers can reach you about pickups as
-                soon as you place an order.{" "}
+                Your phone and pickup address help sellers reach you about handovers, and your
+                address pre-fills secure checkout.{" "}
                 <Link
                   href="/dashboard/profile"
                   className="font-semibold text-brand-violet underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet"
@@ -213,7 +213,7 @@ export default async function BuyerDashboardPage() {
                 Your orders
               </h2>
               <p className="mt-1 text-sm text-brand-muted">
-                Every purchase you make will be tracked from payment to pickup.
+                Every purchase is tracked from secure payment through seller handover to delivery.
               </p>
             </div>
             <Link
@@ -227,7 +227,7 @@ export default async function BuyerDashboardPage() {
               />
             </Link>
           </div>
-          <OrdersEmpty audience="buyer" />
+          <BuyerOrdersPreview />
         </section>
       </div>
     </DashboardShell>
