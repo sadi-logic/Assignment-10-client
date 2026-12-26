@@ -104,7 +104,8 @@ export function RegisterForm({ next }: RegisterFormProps) {
   });
 
   const role = useWatch({ control, name: "role" });
-  const destination = safeNextPath(next) ?? "/";
+  const nextPath = safeNextPath(next);
+  const destination = nextPath ?? (role === "seller" ? "/become-seller" : "/");
   const loginHref =
     destination !== "/" ? `/login?next=${encodeURIComponent(destination)}` : "/login";
 
@@ -125,7 +126,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
 
       if (values.role === "seller") {
         toast.success("Seller account created", {
-          description: "Your seller application is pending admin approval.",
+          description: "Next, add your shop details so an admin can review your application.",
         });
       } else {
         toast.success("Welcome to Bechedaw!", {
