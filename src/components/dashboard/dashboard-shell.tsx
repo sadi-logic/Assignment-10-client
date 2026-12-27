@@ -53,8 +53,8 @@ export function DashboardShell({
         className="pointer-events-none absolute inset-x-0 top-0 h-[320px] bg-[radial-gradient(var(--brand-border)_1.4px,transparent_1.4px)] [background-size:26px_26px] opacity-60 [mask-image:linear-gradient(to_bottom,black,transparent_90%)]"
       />
       <div className="container-page relative py-7 sm:py-9 lg:py-12">
-        <div className="grid gap-5 lg:grid-cols-[262px_minmax(0,1fr)] lg:items-start lg:gap-8">
-          <aside className="lg:sticky lg:top-24">
+        <div className="grid grid-cols-1 gap-5 lg:grid-cols-[262px_minmax(0,1fr)] lg:items-start lg:gap-8">
+          <aside className="min-w-0 lg:sticky lg:top-24">
             <div className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-2.5 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)]">
               <div className="hidden items-center gap-3 rounded-[1.15rem] bg-brand-plum p-3.5 text-brand-cream lg:flex">
                 <Avatar className="size-11 border border-white/15">
