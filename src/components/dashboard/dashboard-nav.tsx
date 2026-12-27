@@ -10,6 +10,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Store,
 } from "lucide-react";
 import type { DashboardRole } from "@/lib/dashboard";
@@ -28,6 +29,7 @@ const NAV_BY_ROLE: Record<DashboardRole, NavItem[]> = {
     { href: "/dashboard/seller/listings", label: "My Listings", icon: Package },
     { href: "/dashboard/seller/listings/new", label: "New Listing", icon: PlusCircle },
     { href: "/dashboard/seller/orders", label: "My Orders", icon: ShoppingBag },
+    { href: "/dashboard/seller/reviews", label: "Reviews", icon: Star },
     { href: "/dashboard/profile", label: "Profile Settings", icon: Settings },
   ],
   admin: [

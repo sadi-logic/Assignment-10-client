@@ -19,6 +19,7 @@ import {
   Settings,
   ShieldCheck,
   ShoppingBag,
+  Star,
   Store,
   X,
 } from "lucide-react";
@@ -98,6 +99,7 @@ function buildAccountLinks(role: string): AccountLink[] {
   if (role === "seller") {
     links.push({ href: "/dashboard/seller/listings", label: "My Listings", icon: Package });
     links.push({ href: "/dashboard/seller/orders", label: "My Orders", icon: ShoppingBag });
+    links.push({ href: "/dashboard/seller/reviews", label: "Reviews", icon: Star });
   } else if (role === "admin") {
     links.push({
       href: "/dashboard/admin/listings",
