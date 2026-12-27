@@ -5,6 +5,7 @@
  */
 import { API_URL, normalizeCategoriesPayload, normalizePagination, type MarketplaceCategory, type Pagination } from "./api";
 import { getAuthToken } from "./auth-client";
+import { normalizeOrderReview, type OrderReview } from "./reviews";
 
 export interface ApiFieldError {
   path: string;
@@ -539,6 +540,7 @@ export interface MarketplaceOrder {
   createdAt: string;
   updatedAt: string;
   payment: OrderPaymentSummary | null;
+  review: OrderReview | null;
 }
 
 function normalizeOrderPerson(raw: unknown): OrderPerson | null {
@@ -621,6 +623,7 @@ export function normalizeOrder(raw: unknown): MarketplaceOrder | null {
     createdAt: str(raw.createdAt),
     updatedAt: str(raw.updatedAt),
     payment: normalizeOrderPayment(raw.payment),
+    review: normalizeOrderReview(raw.review),
   };
 }
 

@@ -8,12 +8,22 @@ import {
   type MarketplaceCategory,
   type MarketplaceListing,
 } from "./api";
+import {
+  normalizeListingReviewsPayload,
+  normalizeReviewListPayload,
+  normalizeSellerProfile,
+  type ListingReviewsResult,
+  type MarketplaceSellerProfile,
+  type ReviewListResult,
+} from "./reviews";
 
 interface JsonResult {
   ok: boolean;
   status: number;
   body: unknown;
 }
+
+const OBJECT_ID_PATTERN = /^[0-9a-fA-F]{24}$/;
 
 async function requestJson(path: string): Promise<JsonResult> {
   try {
@@ -48,7 +58,7 @@ export type ListingResult =
 /** Public listing by id. Memoised per request so metadata + page share one fetch. */
 export const getListing = cache(async (id: string): Promise<ListingResult> => {
   const trimmed = id.trim();
-  if (!/^[0-9a-fA-F]{24}$/.test(trimmed)) return { kind: "not-found" };
+  if (!OBJECT_ID_PATTERN.test(trimmed)) return { kind: "not-found" };
 
   const result = await requestJson(`/listings/${trimmed}`);
   if (result.status === 404 || result.status === 400) return { kind: "not-found" };
@@ -73,4 +83,68 @@ export async function getRelatedListings(
 
   const { listings } = normalizeListingsPayload(result.body);
   return listings.filter((listing) => listing.id !== excludeId).slice(0, limit);
+}
+
+/** First page of public reviews for a live listing; `null` when unavailable. */
+export const getListingReviews = cache(
+  async (id: string, limit = 6): Promise<ListingReviewsResult | null> => {
+    const trimmed = id.trim();
+    if (!OBJECT_ID_PATTERN.test(trimmed)) return null;
+
+    const params = new URLSearchParams({ page: "1", limit: String(limit) });
+    const result = await requestJson(`/listings/${trimmed}/reviews?${params.toString()}`);
+    if (!result.ok) return null;
+    return normalizeListingReviewsPayload(result.body, limit);
+  }
+);
+
+export type SellerResult =
+  | { kind: "ok"; seller: MarketplaceSellerProfile }
+  | { kind: "not-found" }
+  | { kind: "error" };
+
+/** Public shop profile for an approved seller. Memoised for metadata + page. */
+export const getSellerProfile = cache(async (id: string): Promise<SellerResult> => {
+  const trimmed = id.trim();
+  if (!OBJECT_ID_PATTERN.test(trimmed)) return { kind: "not-found" };
+
+  const result = await requestJson(`/sellers/${trimmed}`);
+  if (result.status === 404 || result.status === 400) return { kind: "not-found" };
+  if (!result.ok) return { kind: "error" };
+
+  const seller = normalizeSellerProfile(result.body);
+  return seller ? { kind: "ok", seller } : { kind: "error" };
+});
+
+/** One page of public reviews left for an approved seller; `null` on failure. */
+export async function getSellerReviews(
+  id: string,
+  page = 1,
+  limit = 5
+): Promise<ReviewListResult | null> {
+  const trimmed = id.trim();
+  if (!OBJECT_ID_PATTERN.test(trimmed)) return null;
+
+  const params = new URLSearchParams({
+    page: String(Math.max(1, Math.floor(page))),
+    limit: String(limit),
+  });
+  const result = await requestJson(`/sellers/${trimmed}/reviews?${params.toString()}`);
+  if (!result.ok) return null;
+  return normalizeReviewListPayload(result.body, limit);
+}
+
+/** Live listings for one seller's shop (best effort — empty on failure). */
+export async function getSellerListings(id: string, limit = 24): Promise<MarketplaceListing[]> {
+  const trimmed = id.trim();
+  if (!OBJECT_ID_PATTERN.test(trimmed)) return [];
+
+  const params = new URLSearchParams({
+    seller: trimmed,
+    limit: String(limit),
+    sort: "newest",
+  });
+  const result = await requestJson(`/listings?${params.toString()}`);
+  if (!result.ok) return [];
+  return normalizeListingsPayload(result.body).listings;
 }

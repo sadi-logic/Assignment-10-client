@@ -21,10 +21,12 @@ import { Reveal } from "@/components/motion/reveal";
 import { BuyNowButton } from "@/components/listings/buy-now-button";
 import { ListingGallery } from "@/components/listings/listing-gallery";
 import { ListingGrid } from "@/components/listings/listing-grid";
+import { ListingReviews } from "@/components/reviews/listing-reviews";
+import { StarRating } from "@/components/reviews/star-rating";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
-import { getListing, getRelatedListings } from "@/lib/api-server";
+import { getListing, getListingReviews, getRelatedListings } from "@/lib/api-server";
 import { conditionMeta, toCardData } from "@/lib/api";
 import {
   formatCount,
@@ -83,13 +85,18 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
   if (result.kind === "error") return <ListingUnavailable />;
 
   const { listing } = result;
-  const related = listing.category?.slug
-    ? await getRelatedListings(listing.category.slug, listing.id, 4)
-    : [];
+  const [related, reviews] = await Promise.all([
+    listing.category?.slug
+      ? getRelatedListings(listing.category.slug, listing.id, 4)
+      : Promise.resolve([]),
+    getListingReviews(listing.id, 6),
+  ]);
 
   const meta = conditionMeta(listing.condition);
   const ago = listedAgo(listing.createdAt);
   const listedDate = formatListingDate(listing.createdAt);
+  const rating = reviews?.summary ?? null;
+  const sellerRating = reviews?.sellerRating ?? null;
 
   return (
     <>
@@ -197,6 +204,23 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
                     <Eye className="size-4 text-brand-violet" aria-hidden />
                     {pluralize(listing.views, "view")}
                   </span>
+                  {rating && rating.count > 0 ? (
+                    <a
+                      href="#reviews"
+                      aria-label={`Rated ${rating.average.toFixed(1)} out of 5 from ${pluralize(rating.count, "review")} - jump to reviews`}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-brand-border bg-brand-surface px-2.5 py-1 text-xs font-semibold text-brand-plum transition-colors hover:border-brand-violet/40 hover:bg-brand-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet"
+                    >
+                      <StarRating
+                        value={rating.average}
+                        size="sm"
+                        label={`Rated ${rating.average.toFixed(1)} out of 5 stars`}
+                      />
+                      {rating.average.toFixed(1)}
+                      <span className="font-normal text-brand-muted">
+                        ({formatCount(rating.count)})
+                      </span>
+                    </a>
+                  ) : null}
                 </div>
               </header>
 
@@ -258,6 +282,35 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
                               Verified
                             </span>
                           )}
+                        </div>
+
+                        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
+                          {sellerRating && sellerRating.count > 0 ? (
+                            <span className="inline-flex items-center gap-1.5 text-xs text-brand-muted">
+                              <StarRating
+                                value={sellerRating.average}
+                                size="sm"
+                                label={`Shop rated ${sellerRating.average.toFixed(1)} out of 5 from ${pluralize(sellerRating.count, "review")}`}
+                              />
+                              <span className="font-semibold text-brand-plum">
+                                {sellerRating.average.toFixed(1)}
+                              </span>
+                              <span>({formatCount(sellerRating.count)})</span>
+                            </span>
+                          ) : (
+                            <span className="text-xs text-brand-muted">
+                              New shop &middot; no reviews yet
+                            </span>
+                          )}
+                          {listing.seller.id ? (
+                            <Link
+                              href={`/sellers/${listing.seller.id}`}
+                              className="inline-flex items-center gap-1 rounded-full text-xs font-semibold text-brand-violet underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet"
+                            >
+                              View shop &amp; reviews
+                              <ArrowRight className="size-3.5" aria-hidden />
+                            </Link>
+                          ) : null}
                         </div>
                       </div>
                     )}
@@ -336,6 +389,11 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
                   </dl>
                 </section>
               </div>
+            </div>
+
+            {/* Reviews */}
+            <div className="mt-16 sm:mt-20">
+              <ListingReviews listingId={listing.id} initial={reviews} />
             </div>
 
             {/* Related listings */}
