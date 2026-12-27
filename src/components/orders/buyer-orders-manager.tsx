@@ -5,6 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowRight,
+  BadgeCheck,
   CreditCard,
   ImageOff,
   LoaderCircle,
@@ -13,6 +14,7 @@ import {
   RefreshCw,
   Search,
   ShoppingBag,
+  Star,
   TriangleAlert,
   X,
 } from "lucide-react";
@@ -24,6 +26,8 @@ import {
   OrderStatusBadge,
   PaymentStatusBadge,
 } from "@/components/dashboard/ui";
+import { ReviewDialog, type ReviewOutcome } from "@/components/orders/review-dialog";
+import { StarRating } from "@/components/reviews/star-rating";
 import { Button } from "@/components/ui/button";
 import {
   Dialog,
@@ -120,6 +124,7 @@ export function BuyerOrdersManager() {
   const [cancelTarget, setCancelTarget] = useState<MarketplaceOrder | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [resumingId, setResumingId] = useState<string | null>(null);
+  const [reviewTarget, setReviewTarget] = useState<MarketplaceOrder | null>(null);
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
@@ -216,6 +221,18 @@ export function BuyerOrdersManager() {
     } else {
       retry();
     }
+  };
+
+  const completeReview = (outcome: ReviewOutcome) => {
+    setReviewTarget(null);
+    if (outcome.kind === "created") {
+      toast.success(outcome.message || "Thanks! Your review is live.", {
+        description: "It now appears on the listing and the seller's shop page.",
+      });
+    } else {
+      toast.error(outcome.message || "You've already reviewed this order.");
+    }
+    retry();
   };
 
   return (
@@ -343,6 +360,8 @@ export function BuyerOrdersManager() {
             {data.orders.map((order) => {
               const listing = order.listing;
               const canManage = order.status === "pending" && order.paymentStatus === "unpaid";
+              const canReview =
+                order.status === "delivered" && order.paymentStatus === "paid" && !order.review;
               const isResuming = resumingId === order.id;
               return (
                 <li
@@ -424,6 +443,53 @@ export function BuyerOrdersManager() {
                           <dd className="mt-1 text-brand-plum">{paymentSummary(order)}</dd>
                         </div>
                       </dl>
+
+                      {order.review ? (
+                        <div className="mt-3 rounded-2xl border border-brand-plum/10 bg-brand-lime/25 px-3.5 py-3">
+                          <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                            <span className="inline-flex items-center gap-1.5 font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-plum">
+                              <BadgeCheck className="size-3.5" aria-hidden />
+                              Your review
+                            </span>
+                            <StarRating
+                              value={order.review.rating}
+                              size="sm"
+                              label={`You rated this order ${order.review.rating} out of 5 stars`}
+                            />
+                            {order.review.createdAt ? (
+                              <span className="text-xs text-brand-muted">
+                                {formatDateTime(order.review.createdAt)}
+                              </span>
+                            ) : null}
+                          </div>
+                          <p className="mt-2 whitespace-pre-line break-words text-[13px] leading-relaxed text-brand-plum/90">
+                            {order.review.comment}
+                          </p>
+                          <p className="mt-1.5 text-[11px] text-brand-muted">
+                            Published with a verified purchase badge on the listing and shop page.
+                          </p>
+                        </div>
+                      ) : canReview ? (
+                        <div className="mt-3 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-brand-border bg-brand-cream/60 px-3.5 py-3">
+                          <div className="min-w-0">
+                            <p className="text-[13px] font-semibold text-brand-plum">
+                              How did it go?
+                            </p>
+                            <p className="mt-0.5 text-xs leading-relaxed text-brand-muted">
+                              This order was paid and delivered. Leave a verified review to help
+                              other buyers.
+                            </p>
+                          </div>
+                          <Button
+                            type="button"
+                            onClick={() => setReviewTarget(order)}
+                            className="h-10 shrink-0 rounded-full bg-brand-plum px-4 text-[13px] font-semibold text-brand-cream hover:bg-brand-plum/90"
+                          >
+                            <Star className="size-4" aria-hidden />
+                            Leave a review
+                          </Button>
+                        </div>
+                      ) : null}
                     </div>
 
                     {canManage ? (
@@ -519,6 +585,14 @@ export function BuyerOrdersManager() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Verified-purchase review dialog (remounts fresh per order) */}
+      <ReviewDialog
+        key={reviewTarget?.id ?? "review-closed"}
+        order={reviewTarget}
+        onClose={() => setReviewTarget(null)}
+        onCompleted={completeReview}
+      />
     </div>
   );
 }
