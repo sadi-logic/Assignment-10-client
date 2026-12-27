@@ -57,10 +57,10 @@ const ROADMAP = [
     text: "Stripe-powered payments in BDT, buyer and seller order dashboards, optional handover notes and clear status updates from payment through delivery.",
   },
   {
-    status: "In the works",
-    tone: "soon",
-    title: "AI shopping assistant & reviews",
-    text: "Describe what you're looking for in plain language and get matched with approved listings - plus real buyer reviews from completed orders.",
+    status: "Live now",
+    tone: "live",
+    title: "AI shopping assistant & verified reviews",
+    text: "Describe what you need in plain language and the Gemini-powered assistant suggests live, approved listings in seconds. Buyers can also leave verified reviews once a paid order is delivered - shown on listing pages and seller shops.",
   },
 ] as const;
 
