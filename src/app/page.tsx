@@ -5,6 +5,7 @@ import { FeaturedListings } from "@/components/home/featured-listings";
 import { HowItWorks } from "@/components/home/how-it-works";
 import { CategoriesSection } from "@/components/home/categories-section";
 import { WhyChoose } from "@/components/home/why-choose";
+import { Testimonials } from "@/components/home/testimonials";
 import { SellerCta } from "@/components/home/seller-cta";
 
 export default function Home() {
@@ -26,6 +27,7 @@ export default function Home() {
         <HowItWorks />
         <CategoriesSection />
         <WhyChoose />
+        <Testimonials />
         <SellerCta />
       </main>
 

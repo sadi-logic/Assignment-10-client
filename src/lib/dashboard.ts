@@ -95,15 +95,16 @@ export async function requireUser(next: string): Promise<SessionUser> {
 }
 
 /**
- * Requires a specific dashboard role. Signed-in users with another role are
- * returned to their own dashboard instead of seeing a dead end.
+ * Requires a specific dashboard role. Guests are sent to log in; signed-in
+ * users with a different role land on `/unauthorized`, which explains the
+ * restriction and links back to their own dashboard.
  */
 export async function requireRole(
   role: DashboardRole,
   next: string
 ): Promise<SessionUser> {
   const user = await requireUser(next);
-  if (user.role !== role) redirect(dashboardHome(user.role));
+  if (user.role !== role) redirect("/unauthorized");
   return user;
 }
 

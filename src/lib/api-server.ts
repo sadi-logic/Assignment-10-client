@@ -10,9 +10,11 @@ import {
 } from "./api";
 import {
   normalizeListingReviewsPayload,
+  normalizeReview,
   normalizeReviewListPayload,
   normalizeSellerProfile,
   type ListingReviewsResult,
+  type MarketplaceReview,
   type MarketplaceSellerProfile,
   type ReviewListResult,
 } from "./reviews";
@@ -148,3 +150,20 @@ export async function getSellerListings(id: string, limit = 24): Promise<Marketp
   if (!result.ok) return [];
   return normalizeListingsPayload(result.body).listings;
 }
+
+/**
+ * Real, high-rated reviews for the homepage testimonial section. The API
+ * already limits this to six 4-5 star reviews with a written comment; any
+ * failure just yields an empty list so the section stays hidden.
+ */
+export const getTestimonials = cache(async (limit = 3): Promise<MarketplaceReview[]> => {
+  const result = await requestJson("/reviews/testimonials");
+  if (!result.ok) return [];
+
+  const body = result.body as { data?: { testimonials?: unknown } } | null;
+  const rawList = Array.isArray(body?.data?.testimonials) ? body.data.testimonials : [];
+  return rawList
+    .map(normalizeReview)
+    .filter((review): review is MarketplaceReview => review !== null)
+    .slice(0, limit);
+});

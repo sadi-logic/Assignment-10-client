@@ -402,6 +402,19 @@ export function RegisterForm({ next }: RegisterFormProps) {
             </>
           )}
         </Button>
+
+        <p className="text-center text-xs leading-relaxed text-brand-muted">
+          By creating an account you agree to our{" "}
+          <Link
+            href="/terms"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-semibold text-brand-violet underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet"
+          >
+            Terms &amp; Conditions
+          </Link>
+          .
+        </p>
       </form>
 
       <p className="mt-7 text-center text-sm text-brand-muted">

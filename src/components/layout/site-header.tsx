@@ -30,6 +30,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Logo } from "@/components/brand/logo";
+import { NotificationsBell } from "@/components/layout/notifications-bell";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { signOut, useSession } from "@/lib/auth-client";
@@ -61,6 +62,7 @@ interface AccountLink {
 }
 
 interface HeaderUser {
+  id?: string | null;
   name?: string | null;
   email?: string | null;
   image?: string | null;
@@ -166,6 +168,7 @@ export function SiteHeader() {
   const accountLinks = user ? buildAccountLinks(role) : [];
   const initials = getInitials(user?.name);
   const avatarSrc = user?.profileImage || user?.image || "";
+  const userKey = user ? user.id || user.email || user.name || "member" : "";
   const authNextQuery = `?next=${encodeURIComponent(pathname || "/")}`;
 
   // Close transient UI whenever the route changes (React's adjust-state-on-prop-change pattern).
@@ -403,7 +406,9 @@ export function SiteHeader() {
                 className="hidden h-10 w-36 animate-pulse rounded-full bg-brand-border/70 lg:block"
               />
             ) : user ? (
-              <div ref={accountRef} className="relative hidden lg:block">
+              <div className="hidden items-center gap-1 lg:flex">
+                <NotificationsBell userKey={userKey} variant="desktop" />
+                <div ref={accountRef} className="relative">
                 <button
                   type="button"
                   onClick={() => {
@@ -508,6 +513,7 @@ export function SiteHeader() {
                     </motion.div>
                   )}
                 </AnimatePresence>
+                </div>
               </div>
             ) : (
               <div className="hidden items-center gap-2 lg:flex">
@@ -663,6 +669,14 @@ export function SiteHeader() {
                       <span className="shrink-0 rounded-full bg-brand-lime/70 px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-brand-plum">
                         {roleLabel}
                       </span>
+                    </div>
+
+                    <div className="border-t border-brand-border/70 pt-1">
+                      <NotificationsBell
+                        userKey={userKey}
+                        variant="inline"
+                        onNavigate={() => setMenuOpen(false)}
+                      />
                     </div>
 
                     <div className="flex flex-col">

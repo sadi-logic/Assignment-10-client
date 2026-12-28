@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowRight, ArrowUp, LogIn } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
+import { NewsletterForm } from "@/components/layout/newsletter-form";
 import { Button } from "@/components/ui/button";
 
 const MARKETPLACE_LINKS = [
@@ -15,6 +16,7 @@ const COMPANY_LINKS = [
   { label: "How It Works", href: "/#how-it-works" },
   { label: "AI Shopping Assistant", href: "/assistant" },
   { label: "Contact", href: "/contact" },
+  { label: "Terms & Conditions", href: "/terms" },
 ] as const;
 
 function XIcon({ className }: { className?: string }) {
@@ -175,8 +177,32 @@ export function SiteFooter() {
           </div>
         </div>
 
-        <div className="mt-14 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-6 text-xs text-brand-cream/55 sm:flex-row sm:items-center">
-          <p>© {year} Bechedaw.com. All rights reserved.</p>
+        {/* Newsletter */}
+        <div className="mt-14 rounded-[1.6rem] border border-white/10 bg-white/[0.04] p-6 sm:p-7">
+          <div className="grid gap-6 lg:grid-cols-[minmax(0,0.8fr)_minmax(0,1.2fr)] lg:items-center lg:gap-10">
+            <div>
+              <h2 className="font-display text-2xl font-semibold tracking-[-0.025em] text-brand-cream">
+                Good finds, straight to your inbox.
+              </h2>
+              <p className="mt-2 max-w-sm text-sm leading-relaxed text-brand-cream/65">
+                Join the Bechedaw newsletter for fresh listings, seller stories and community
+                updates.
+              </p>
+            </div>
+            <NewsletterForm />
+          </div>
+        </div>
+
+        <div className="mt-10 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-6 text-xs text-brand-cream/55 sm:flex-row sm:items-center">
+          <p>
+            © {year} Bechedaw.com. All rights reserved.{" "}
+            <Link
+              href="/terms"
+              className="ml-1 text-brand-cream/70 underline-offset-4 transition-colors hover:text-brand-lime hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-lime"
+            >
+              Terms &amp; Conditions
+            </Link>
+          </p>
           <p className="hidden items-center gap-2 md:inline-flex">
             <span className="size-1.5 rounded-full bg-brand-lime" aria-hidden />
             Buy local. Sell local. Community-first.
