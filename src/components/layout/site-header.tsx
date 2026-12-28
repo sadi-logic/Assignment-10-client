@@ -58,6 +58,7 @@ interface HeaderUser {
   name?: string | null;
   email?: string | null;
   image?: string | null;
+  profileImage?: string | null;
   role?: string | null;
   sellerStatus?: string | null;
 }
@@ -152,6 +153,8 @@ export function SiteHeader() {
   const roleLabel = getRoleLabel(role, sellerStatus);
   const accountLinks = user ? buildAccountLinks(role) : [];
   const initials = getInitials(user?.name);
+  const avatarSrc = user?.profileImage || user?.image || "";
+  const authNextQuery = `?next=${encodeURIComponent(pathname || "/")}`;
 
   // Close transient UI whenever the route changes (React's adjust-state-on-prop-change pattern).
   const [prevPathname, setPrevPathname] = useState(pathname);
@@ -405,7 +408,7 @@ export function SiteHeader() {
                   )}
                 >
                   <Avatar className="size-8">
-                    {user.image ? <AvatarImage src={user.image} alt="" /> : null}
+                    {avatarSrc ? <AvatarImage src={avatarSrc} alt="" /> : null}
                     <AvatarFallback className="bg-brand-plum text-[11px] font-semibold text-brand-cream">
                       {initials}
                     </AvatarFallback>
@@ -434,7 +437,7 @@ export function SiteHeader() {
                     >
                       <div className="flex items-center gap-3 px-2 pb-2 pt-1.5">
                         <Avatar className="size-10 border border-brand-border">
-                          {user.image ? <AvatarImage src={user.image} alt="" /> : null}
+                          {avatarSrc ? <AvatarImage src={avatarSrc} alt="" /> : null}
                           <AvatarFallback className="bg-brand-plum text-xs font-semibold text-brand-cream">
                             {initials}
                           </AvatarFallback>
@@ -500,7 +503,7 @@ export function SiteHeader() {
                   variant="ghost"
                   className="h-10 rounded-full px-3 text-sm font-semibold text-brand-plum hover:bg-brand-plum/6 hover:text-brand-plum xl:px-4"
                 >
-                  <Link href="/login">
+                  <Link href={`/login${authNextQuery}`}>
                     <LogIn className="size-4" aria-hidden />
                     Log in
                   </Link>
@@ -509,7 +512,7 @@ export function SiteHeader() {
                   asChild
                   className="h-10 rounded-full bg-brand-plum px-4 text-sm font-semibold text-brand-cream hover:bg-brand-plum/90 xl:px-5"
                 >
-                  <Link href="/register">Get started</Link>
+                  <Link href={`/register${authNextQuery}`}>Get started</Link>
                 </Button>
               </div>
             )}
@@ -633,7 +636,7 @@ export function SiteHeader() {
                   >
                     <div className="flex items-center gap-3 px-2 pb-3 pt-2">
                       <Avatar className="size-10 border border-brand-border">
-                        {user.image ? <AvatarImage src={user.image} alt="" /> : null}
+                        {avatarSrc ? <AvatarImage src={avatarSrc} alt="" /> : null}
                         <AvatarFallback className="bg-brand-plum text-xs font-semibold text-brand-cream">
                           {initials}
                         </AvatarFallback>
@@ -689,7 +692,7 @@ export function SiteHeader() {
                       variant="outline"
                       className="h-12 rounded-full border-brand-border bg-brand-surface text-sm font-semibold text-brand-plum hover:bg-brand-surface hover:text-brand-plum"
                     >
-                      <Link href="/login" onClick={() => setMenuOpen(false)}>
+                      <Link href={`/login${authNextQuery}`} onClick={() => setMenuOpen(false)}>
                         <LogIn className="size-4" aria-hidden />
                         Log in
                       </Link>
@@ -698,7 +701,7 @@ export function SiteHeader() {
                       asChild
                       className="h-12 rounded-full bg-brand-plum text-sm font-semibold text-brand-cream hover:bg-brand-plum/90"
                     >
-                      <Link href="/register" onClick={() => setMenuOpen(false)}>
+                      <Link href={`/register${authNextQuery}`} onClick={() => setMenuOpen(false)}>
                         Get started
                       </Link>
                     </Button>

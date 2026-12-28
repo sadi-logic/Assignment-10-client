@@ -19,6 +19,15 @@ import { cn } from "@/lib/utils";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+function isHttpUrl(value: string): boolean {
+  try {
+    const url = new URL(value);
+    return url.protocol === "http:" || url.protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 const registerSchema = z
   .object({
     name: z
@@ -38,6 +47,14 @@ const registerSchema = z
       .regex(/[a-z]/, "Add at least one lowercase letter."),
     confirmPassword: z.string().min(1, "Confirm your password."),
     role: z.enum(["user", "seller"]),
+    profileImage: z
+      .string()
+      .trim()
+      .max(500, "Photo URL can be at most 500 characters.")
+      .refine(
+        (value) => value === "" || isHttpUrl(value),
+        "Photo must be a valid http(s) image URL."
+      ),
   })
   .refine((values) => values.password === values.confirmPassword, {
     path: ["confirmPassword"],
@@ -99,6 +116,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
       password: "",
       confirmPassword: "",
       role: "user",
+      profileImage: "",
     },
     mode: "onTouched",
   });
@@ -117,6 +135,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
         email: values.email.trim().toLowerCase(),
         password: values.password,
         role: values.role,
+        profileImage: values.profileImage.trim(),
       });
 
       if (error) {
@@ -226,6 +245,42 @@ export function RegisterForm({ next }: RegisterFormProps) {
           {errors.name && (
             <p id="register-name-error" role="alert" className="text-[13px] font-medium text-destructive">
               {errors.name.message}
+            </p>
+          )}
+        </div>
+
+        <div className="space-y-2">
+          <Label
+            htmlFor="register-image"
+            className="text-[13px] font-semibold text-brand-plum"
+          >
+            Profile photo URL{" "}
+            <span className="font-normal text-brand-muted">(optional)</span>
+          </Label>
+          <Input
+            id="register-image"
+            type="url"
+            inputMode="url"
+            autoComplete="off"
+            placeholder="https://images.example.com/me.jpg"
+            aria-invalid={Boolean(errors.profileImage)}
+            aria-describedby={
+              errors.profileImage ? "register-image-error" : "register-image-hint"
+            }
+            className={fieldClass}
+            {...register("profileImage")}
+          />
+          {errors.profileImage ? (
+            <p
+              id="register-image-error"
+              role="alert"
+              className="text-[13px] font-medium text-destructive"
+            >
+              {errors.profileImage.message}
+            </p>
+          ) : (
+            <p id="register-image-hint" className="text-xs leading-relaxed text-brand-muted">
+              Paste a direct link to a square photo. You can change it later in your profile.
             </p>
           )}
         </div>
