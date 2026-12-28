@@ -10,6 +10,7 @@ import {
   ImageOff,
   LoaderCircle,
   Package,
+  PackageCheck,
   Receipt,
   RefreshCw,
   Search,
@@ -124,6 +125,8 @@ export function BuyerOrdersManager() {
   const [cancelTarget, setCancelTarget] = useState<MarketplaceOrder | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [resumingId, setResumingId] = useState<string | null>(null);
+  const [deliverTarget, setDeliverTarget] = useState<MarketplaceOrder | null>(null);
+  const [delivering, setDelivering] = useState(false);
   const [reviewTarget, setReviewTarget] = useState<MarketplaceOrder | null>(null);
 
   const queryString = useMemo(() => {
@@ -146,7 +149,7 @@ export function BuyerOrdersManager() {
           data: null,
           error:
             res.status === 403
-              ? "Order history is only available to buyer accounts."
+              ? "Order history isn't available for this account."
               : describeApiError(res, "We couldn't load your orders right now."),
         });
         return;
@@ -223,6 +226,27 @@ export function BuyerOrdersManager() {
     }
   };
 
+  const confirmDeliver = async () => {
+    if (!deliverTarget || delivering) return;
+    setDelivering(true);
+    const res = await authFetch<{ order?: unknown }>(`/orders/${deliverTarget.id}/deliver`, {
+      method: "PATCH",
+      body: JSON.stringify({}),
+    });
+    setDelivering(false);
+
+    if (!res.ok) {
+      toast.error(describeApiError(res, "We couldn't mark this order as delivered."));
+      retry();
+      return;
+    }
+
+    toast.success(res.message || "Order marked as delivered. You can now leave a review.");
+    setDeliverTarget(null);
+    // Refresh so status tabs, counts and the review prompt all update together.
+    retry();
+  };
+
   const completeReview = (outcome: ReviewOutcome) => {
     setReviewTarget(null);
     if (outcome.kind === "created") {
@@ -296,7 +320,8 @@ export function BuyerOrdersManager() {
         </div>
         <p className="mt-3.5 text-xs leading-relaxed text-brand-muted">
           Unpaid checkouts can be completed or cancelled below. Paid orders move from confirmed to
-          shipped to delivered as the seller fulfils them.
+          shipped as the seller fulfils them, then you mark the shipped order as delivered once it
+          arrives to unlock your review.
         </p>
       </section>
 
@@ -362,6 +387,7 @@ export function BuyerOrdersManager() {
               const canManage = order.status === "pending" && order.paymentStatus === "unpaid";
               const canReview =
                 order.status === "delivered" && order.paymentStatus === "paid" && !order.review;
+              const canDeliver = order.status === "shipped" && order.paymentStatus === "paid";
               const isResuming = resumingId === order.id;
               return (
                 <li
@@ -518,6 +544,22 @@ export function BuyerOrdersManager() {
                           Cancel order
                         </Button>
                       </div>
+                    ) : canDeliver ? (
+                      <div className="flex shrink-0 flex-col gap-2 sm:w-[176px]">
+                        <Button
+                          type="button"
+                          onClick={() => setDeliverTarget(order)}
+                          disabled={delivering && deliverTarget?.id === order.id}
+                          className="h-10 w-full rounded-full bg-brand-plum px-4 text-[13px] font-semibold text-brand-cream hover:bg-brand-plum/90"
+                        >
+                          {delivering && deliverTarget?.id === order.id ? (
+                            <LoaderCircle className="size-4 animate-spin" aria-hidden />
+                          ) : (
+                            <PackageCheck className="size-4" aria-hidden />
+                          )}
+                          Mark as delivered
+                        </Button>
+                      </div>
                     ) : null}
                   </div>
                 </li>
@@ -581,6 +623,54 @@ export function BuyerOrdersManager() {
                 <X className="size-4" aria-hidden />
               )}
               {cancelling ? "Cancelling\u2026" : "Yes, cancel order"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Buyer delivery confirmation */}
+      <Dialog
+        open={deliverTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !delivering) setDeliverTarget(null);
+        }}
+      >
+        <DialogContent className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-6 text-brand-plum shadow-[0_32px_64px_-24px_rgba(36,19,47,0.5)] sm:max-w-md">
+          <DialogHeader className="text-left">
+            <DialogTitle className="font-display text-xl font-semibold tracking-[-0.02em] text-brand-plum">
+              Confirm delivery?
+            </DialogTitle>
+            <DialogDescription className="text-sm leading-relaxed text-brand-muted">
+              {deliverTarget ? (
+                <>
+                  Confirm that &ldquo;{deliverTarget.listing?.title || "this item"}&rdquo; has
+                  arrived. This marks the order as delivered and lets you leave a verified review.
+                </>
+              ) : null}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter className="mt-2 flex-row justify-end gap-2 border-0 bg-transparent p-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setDeliverTarget(null)}
+              disabled={delivering}
+              className="h-10 rounded-full border-brand-border bg-brand-surface px-4 text-[13px] font-semibold text-brand-plum hover:bg-brand-cream hover:text-brand-plum"
+            >
+              Not yet
+            </Button>
+            <Button
+              type="button"
+              onClick={confirmDeliver}
+              disabled={delivering}
+              className="h-10 rounded-full bg-brand-plum px-4 text-[13px] font-semibold text-brand-cream hover:bg-brand-plum/90"
+            >
+              {delivering ? (
+                <LoaderCircle className="size-4 animate-spin" aria-hidden />
+              ) : (
+                <PackageCheck className="size-4" aria-hidden />
+              )}
+              {delivering ? "Saving\u2026" : "Yes, it arrived"}
             </Button>
           </DialogFooter>
         </DialogContent>
