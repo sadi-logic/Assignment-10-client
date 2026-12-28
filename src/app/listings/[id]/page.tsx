@@ -251,6 +251,7 @@ export default async function ListingDetailPage({ params }: ListingPageProps) {
                         title={listing.title}
                         price={listing.price}
                         image={listing.images[0] ?? ""}
+                        sellerId={listing.seller?.id ?? ""}
                       />
                     </div>
 

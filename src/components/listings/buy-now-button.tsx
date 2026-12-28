@@ -36,6 +36,8 @@ interface BuyNowButtonProps {
   title?: string;
   price?: number;
   image?: string;
+  /** Owner of the listing; sellers can buy others' items but never their own. */
+  sellerId?: string;
 }
 
 const ADDRESS_MIN = 10;
@@ -44,18 +46,26 @@ const ADDRESS_MAX = 500;
 /**
  * Purchase call-to-action for the listing detail page.
  * - Guests are routed through login (returning to this listing afterwards).
- * - Buyer accounts open a delivery-address dialog, create/reuse the pending
- *   order and are redirected to Stripe's hosted Checkout page.
- * - Seller and admin accounts can't buy (checkout is buyer-only).
+ * - Buyer accounts (and sellers buying from another shop) open a
+ *   delivery-address dialog, create/reuse the pending order and are redirected
+ *   to Stripe's hosted Checkout page.
+ * - Sellers can't buy their own listing, and admin accounts can't buy.
  */
-export function BuyNowButton({ listingId, title, price, image }: BuyNowButtonProps) {
+export function BuyNowButton({
+  listingId,
+  title,
+  price,
+  image,
+  sellerId,
+}: BuyNowButtonProps) {
   const { data: session, isPending } = useSession();
   const router = useRouter();
   const next = `/listings/${listingId}`;
 
   const role = String(session?.user?.role ?? "user").toLowerCase();
-  const isBuyer = role === "user";
   const userKey = session?.user?.id ?? "";
+  const isOwnListing = Boolean(sellerId && userKey && sellerId === userKey);
+  const canBuy = (role === "user" || role === "seller") && !isOwnListing;
 
   const [open, setOpen] = useState(false);
   const [address, setAddress] = useState("");
@@ -186,7 +196,32 @@ export function BuyNowButton({ listingId, title, price, image }: BuyNowButtonPro
     );
   }
 
-  if (!isBuyer) {
+  if (isOwnListing) {
+    return (
+      <div className="space-y-3">
+        <Button
+          type="button"
+          disabled
+          className="h-12 w-full rounded-full bg-brand-plum/15 px-6 text-[0.95rem] font-semibold text-brand-plum/75 disabled:opacity-100"
+        >
+          <ShoppingBag className="size-4" aria-hidden />
+          This is your listing
+        </Button>
+        <p className="text-center text-[13px] leading-relaxed text-brand-muted">
+          You can&apos;t buy your own listing. Manage it from your{" "}
+          <Link
+            href="/dashboard/seller/listings"
+            className="font-semibold text-brand-violet underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet"
+          >
+            seller dashboard
+          </Link>
+          .
+        </p>
+      </div>
+    );
+  }
+
+  if (!canBuy) {
     return (
       <div className="space-y-3">
         <Button
@@ -198,10 +233,9 @@ export function BuyNowButton({ listingId, title, price, image }: BuyNowButtonPro
           Checkout is for buyers
         </Button>
         <p className="text-center text-[13px] leading-relaxed text-brand-muted">
-          You&apos;re signed in with a {role === "admin" ? "admin" : "seller"} account. Only buyer
-          accounts can purchase listings.{" "}
+          You&apos;re signed in with an admin account. Admin accounts can&apos;t purchase listings.{" "}
           <Link
-            href={role === "admin" ? "/dashboard/admin" : "/dashboard/seller"}
+            href="/dashboard/admin"
             className="font-semibold text-brand-violet underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet"
           >
             Go to your dashboard
