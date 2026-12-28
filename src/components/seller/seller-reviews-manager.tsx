@@ -136,7 +136,7 @@ export function SellerReviewsManager({ sellerId }: { sellerId: string }) {
           accent="violet"
         />
         <StatCard
-          label="1\u20132 star reviews"
+          label={"1\u20132 star reviews"}
           value={summary ? formatCount(lowRatings) : "\u2014"}
           hint="Read the feedback to see what to improve"
           icon={TriangleAlert}
