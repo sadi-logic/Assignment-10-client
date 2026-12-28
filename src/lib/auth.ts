@@ -119,6 +119,23 @@ export const auth = betterAuth({
           });
         }
       }
+
+      // Privilege escalation guard: role and sellerStatus are server-managed
+      // fields. Sign-up may still choose "user" or "seller" (handled in the
+      // database hook below), but profile updates must never change them.
+      if (ctx.path === "/update-user") {
+        const body = ctx.body as Record<string, unknown> | undefined;
+        if (
+          body &&
+          typeof body === "object" &&
+          (Object.prototype.hasOwnProperty.call(body, "role") ||
+            Object.prototype.hasOwnProperty.call(body, "sellerStatus"))
+        ) {
+          throw new APIError("FORBIDDEN", {
+            message: "You are not allowed to change your role or seller status.",
+          });
+        }
+      }
     }),
   },
 
