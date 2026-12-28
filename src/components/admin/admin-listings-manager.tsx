@@ -12,6 +12,7 @@ import {
   Search,
   ShieldCheck,
   Star,
+  Trash2,
   TriangleAlert,
   X,
   XCircle,
@@ -56,7 +57,7 @@ import { formatCount, formatListingDate, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 type SortKey = "newest" | "price-asc" | "price-desc" | "popular";
-type ModerationAction = "approve" | "reject" | "feature" | "unfeature";
+type ModerationAction = "approve" | "reject" | "feature" | "unfeature" | "remove";
 
 const PAGE_LIMIT = 6;
 const REJECT_MAX = 500;
@@ -73,6 +74,8 @@ const TABS: { value: AdminListingStatusFilter; label: string }[] = [
   { value: "pending", label: "Pending" },
   { value: "approved", label: "Approved" },
   { value: "rejected", label: "Rejected" },
+  { value: "sold", label: "Sold" },
+  { value: "removed", label: "Removed" },
 ];
 
 const SELECT_CONTENT =
@@ -89,7 +92,14 @@ interface ListingsResult {
 function tabCount(tab: AdminListingStatusFilter, counts: ListingCounts | null): number | null {
   if (!counts) return null;
   if (tab === "all") {
-    return counts.pending + counts.approved + counts.rejected + counts.sold + counts.active;
+    return (
+      counts.pending +
+      counts.approved +
+      counts.rejected +
+      counts.sold +
+      counts.active +
+      counts.removed
+    );
   }
   return counts[tab];
 }
@@ -115,6 +125,10 @@ export function AdminListingsManager({
   const [rejectReason, setRejectReason] = useState("");
   const [rejectError, setRejectError] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
+
+  const [removeTarget, setRemoveTarget] = useState<ManagedListing | null>(null);
+  const [removeError, setRemoveError] = useState<string | null>(null);
+  const [removing, setRemoving] = useState(false);
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
@@ -205,7 +219,35 @@ export function AdminListingsManager({
     toast.success(res.message || "Listing updated.");
     const leavesView =
       (action === "approve" && (status === "pending" || status === "rejected")) ||
-      (action === "reject" && (status === "pending" || status === "approved"));
+      (action === "reject" && (status === "pending" || status === "approved")) ||
+      (action === "remove" && status !== "removed");
+    refreshAfter(leavesView);
+  };
+
+  const openRemove = (listing: ManagedListing) => {
+    setRemoveTarget(listing);
+    setRemoveError(null);
+  };
+
+  const confirmRemove = async () => {
+    if (!removeTarget || removing) return;
+    setRemoving(true);
+    const res = await authFetch(`/admin/listings/${removeTarget.id}`, {
+      method: "PATCH",
+      body: JSON.stringify({ action: "remove" }),
+    });
+    setRemoving(false);
+
+    if (!res.ok) {
+      setRemoveError(describeApiError(res, "We couldn't remove this listing. Please try again."));
+      return;
+    }
+
+    toast.success(res.message || "Listing removed from the marketplace.", {
+      description: "Existing orders and reviews for this listing are kept.",
+    });
+    const leavesView = status !== "removed";
+    setRemoveTarget(null);
     refreshAfter(leavesView);
   };
 
@@ -255,7 +297,7 @@ export function AdminListingsManager({
           </>
         }
         title="Moderate listings"
-        description="Every new and edited listing waits here for a quick check. Approve it to publish it, reject it with a clear reason, or feature the best finds on the homepage."
+        description="Every new and edited listing waits here for a quick check. Approve it to publish it, reject it with a clear reason, feature the best finds on the homepage, or remove listings that break the rules while keeping their order history."
       />
 
       {/* Filters */}
@@ -450,6 +492,7 @@ export function AdminListingsManager({
               const isSold = listing.status === "sold";
               const isRejected = listing.status === "rejected";
               const isApproved = listing.status === "approved";
+              const isRemoved = listing.status === "removed";
               const rowBusy = busy?.id === listing.id && busy !== null;
               const approveBusy = rowBusy && busy?.action === "approve";
               const featureBusy =
@@ -526,12 +569,24 @@ export function AdminListingsManager({
                             "No reason was recorded. Approve it if it looks fine, or reject it again with a clear note."}
                         </p>
                       ) : null}
+
+                      {isRemoved ? (
+                        <p className="mt-2.5 rounded-xl border border-brand-border bg-brand-cream/70 px-3 py-2 text-xs leading-relaxed text-brand-muted">
+                          <strong className="font-semibold text-brand-plum">Removed from the marketplace.</strong>{" "}
+                          Hidden from buyers; order history and reviews are preserved.{" "}
+                          {listing.rejectionReason ? `Note: ${listing.rejectionReason}` : ""}
+                        </p>
+                      ) : null}
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 lg:w-[128px] lg:shrink-0 lg:flex-col lg:items-stretch">
                       {isSold ? (
                         <span className="rounded-full bg-brand-cream px-3 py-2 text-center text-xs leading-relaxed text-brand-muted">
                           Sold — kept as a record, no actions needed.
+                        </span>
+                      ) : isRemoved ? (
+                        <span className="rounded-full bg-brand-cream px-3 py-2 text-center text-xs leading-relaxed text-brand-muted">
+                          Removed — hidden from the marketplace.
                         </span>
                       ) : (
                         <>
@@ -591,6 +646,18 @@ export function AdminListingsManager({
                               Reject
                             </Button>
                           ) : null}
+
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openRemove(listing)}
+                            disabled={busy !== null}
+                            className="h-9 rounded-full border-[#fecdca] bg-brand-surface px-3.5 text-xs font-semibold text-[#b42318] hover:bg-[#fef3f2] hover:text-[#912018]"
+                          >
+                            <Trash2 className="size-3.5" aria-hidden />
+                            Remove
+                          </Button>
                         </>
                       )}
                     </div>
@@ -697,6 +764,70 @@ export function AdminListingsManager({
                 <XCircle className="size-4" aria-hidden />
               )}
               {rejecting ? "Rejecting…" : "Reject listing"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Remove confirmation dialog */}
+      <Dialog
+        open={removeTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !removing) setRemoveTarget(null);
+        }}
+      >
+        <DialogContent className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-6 text-brand-plum shadow-[0_32px_64px_-24px_rgba(36,19,47,0.5)] sm:max-w-lg">
+          <DialogHeader className="text-left">
+            <DialogTitle className="font-display text-xl font-semibold tracking-[-0.02em] text-brand-plum">
+              Remove this listing?
+            </DialogTitle>
+            <DialogDescription className="text-sm leading-relaxed text-brand-muted">
+              {removeTarget ? (
+                <>
+                  &ldquo;{removeTarget.title}&rdquo; will be taken off the marketplace and hidden
+                  from buyers. Existing orders and reviews stay on record, and the seller will be
+                  notified. This can&apos;t be undone from the moderation queue.
+                </>
+              ) : null}
+            </DialogDescription>
+          </DialogHeader>
+
+          {removeError ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-[#fecdca] bg-[#fef3f2]/70 px-3.5 py-2.5 text-[13px] font-medium leading-relaxed text-[#b42318]"
+            >
+              {removeError}
+            </p>
+          ) : (
+            <p className="rounded-xl bg-brand-cream/70 px-3.5 py-2.5 text-xs leading-relaxed text-brand-muted">
+              Prefer a reversible option? Reject the listing with a note instead so the seller can
+              fix it and resubmit.
+            </p>
+          )}
+
+          <DialogFooter className="mt-2 flex-row justify-end gap-2 border-0 bg-transparent p-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setRemoveTarget(null)}
+              disabled={removing}
+              className="h-10 rounded-full border-brand-border bg-brand-surface px-4 text-[13px] font-semibold text-brand-plum hover:bg-brand-cream hover:text-brand-plum"
+            >
+              Keep listing
+            </Button>
+            <Button
+              type="button"
+              onClick={confirmRemove}
+              disabled={removing}
+              className="h-10 rounded-full bg-[#b42318] px-4 text-[13px] font-semibold text-white hover:bg-[#912018]"
+            >
+              {removing ? (
+                <LoaderCircle className="size-4 animate-spin" aria-hidden />
+              ) : (
+                <Trash2 className="size-4" aria-hidden />
+              )}
+              {removing ? "Removing…" : "Remove listing"}
             </Button>
           </DialogFooter>
         </DialogContent>

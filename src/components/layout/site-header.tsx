@@ -9,18 +9,23 @@ import type { LucideIcon } from "lucide-react";
 import {
   ArrowUpRight,
   ChevronDown,
+  Heart,
   LayoutDashboard,
   LoaderCircle,
   LogIn,
   LogOut,
   Menu,
   Package,
+  Receipt,
   Search,
   Settings,
   ShieldCheck,
   ShoppingBag,
   Star,
   Store,
+  Tags,
+  Users,
+  Wallet,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -28,6 +33,7 @@ import { Logo } from "@/components/brand/logo";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { signOut, useSession } from "@/lib/auth-client";
+import { resetWishlist } from "@/lib/wishlist";
 import {
   DURATION,
   STAGGER,
@@ -99,17 +105,23 @@ function buildAccountLinks(role: string): AccountLink[] {
 
   if (role === "seller") {
     links.push({ href: "/dashboard/seller/listings", label: "My Listings", icon: Package });
-    links.push({ href: "/dashboard/seller/orders", label: "My Orders", icon: ShoppingBag });
+    links.push({ href: "/dashboard/seller/sales", label: "My Sales", icon: ShoppingBag });
+    links.push({ href: "/dashboard/seller/purchases", label: "My Purchases", icon: Receipt });
     links.push({ href: "/dashboard/seller/reviews", label: "Reviews", icon: Star });
+    links.push({ href: "/dashboard/seller/payments", label: "Payments", icon: Wallet });
   } else if (role === "admin") {
-    links.push({
-      href: "/dashboard/admin/listings",
-      label: "Moderate Listings",
-      icon: ShieldCheck,
-    });
+    links.push({ href: "/dashboard/admin/users", label: "Members", icon: Users });
+    links.push({ href: "/dashboard/admin/sellers", label: "Sellers", icon: Store });
+    links.push({ href: "/dashboard/admin/listings", label: "Listings", icon: ShieldCheck });
+    links.push({ href: "/dashboard/admin/categories", label: "Categories", icon: Tags });
     links.push({ href: "/dashboard/admin/orders", label: "Orders", icon: ShoppingBag });
+    links.push({ href: "/dashboard/admin/transactions", label: "Transactions", icon: Receipt });
+    links.push({ href: "/dashboard/admin/reviews", label: "Reviews", icon: Star });
   } else {
     links.push({ href: "/dashboard/user/orders", label: "My Orders", icon: ShoppingBag });
+    links.push({ href: "/dashboard/user/wishlist", label: "Wishlist", icon: Heart });
+    links.push({ href: "/dashboard/user/reviews", label: "Reviews", icon: Star });
+    links.push({ href: "/dashboard/user/payments", label: "Payments", icon: Wallet });
     links.push({ href: "/become-seller", label: "Become a Seller", icon: Store });
   }
 
@@ -238,6 +250,7 @@ export function SiteHeader() {
         toast.error(error.message || "Couldn't log out. Please try again.");
         return;
       }
+      resetWishlist();
       setAccountOpen(false);
       setMenuOpen(false);
       toast.success("You've been logged out.");
@@ -433,7 +446,7 @@ export function SiteHeader() {
                       initial="hidden"
                       animate="visible"
                       exit="exit"
-                      className="absolute right-0 top-[calc(100%+10px)] w-72 origin-top-right overflow-hidden rounded-2xl border border-brand-border bg-brand-surface p-2 shadow-[0_28px_64px_-24px_rgba(36,19,47,0.5)]"
+                      className="absolute right-0 top-[calc(100%+10px)] max-h-[calc(100vh-6.5rem)] w-72 origin-top-right overflow-y-auto rounded-2xl border border-brand-border bg-brand-surface p-2 shadow-[0_28px_64px_-24px_rgba(36,19,47,0.5)]"
                     >
                       <div className="flex items-center gap-3 px-2 pb-2 pt-1.5">
                         <Avatar className="size-10 border border-brand-border">

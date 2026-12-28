@@ -1692,6 +1692,69 @@ export function normalizeAdminSellerPayload(payload: unknown): AdminSeller | nul
   return normalizeAdminSeller(data.seller ?? data);
 }
 
+/* ------------------------------------------------------------------ */
+/* Admin reviews                                                       */
+/* ------------------------------------------------------------------ */
+
+export interface AdminReview {
+  id: string;
+  orderId: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  reviewer: { id: string; name: string; email: string; image: string };
+  listing: { id: string; title: string; image: string; status: string };
+}
+
+export interface AdminReviewsResult {
+  reviews: AdminReview[];
+  pagination: Pagination;
+}
+
+function clampRating(value: unknown): number {
+  const numeric = Number(value);
+  if (!Number.isFinite(numeric)) return 0;
+  return Math.min(5, Math.max(0, Math.round(numeric)));
+}
+
+export function normalizeAdminReviewsPayload(payload: unknown): AdminReviewsResult {
+  const data = unwrapPayload(payload);
+  const reviews: AdminReview[] = (Array.isArray(data.reviews) ? data.reviews : [])
+    .filter(isRecord)
+    .map((row) => {
+      const reviewer = isRecord(row.reviewer) ? row.reviewer : {};
+      const listing = isRecord(row.listing) ? row.listing : {};
+      return {
+        id: firstStr(row.id, row._id),
+        orderId: str(row.orderId),
+        rating: clampRating(row.rating),
+        comment: str(row.comment),
+        createdAt: str(row.createdAt),
+        reviewer: {
+          id: str(reviewer.id),
+          name: firstStr(reviewer.name) || "Bechedaw buyer",
+          email: str(reviewer.email),
+          image: str(reviewer.image),
+        },
+        listing: {
+          id: str(listing.id),
+          title: firstStr(listing.title) || "Listing removed",
+          image: str(listing.image),
+          status: str(listing.status).toLowerCase() || "removed",
+        },
+      };
+    })
+    .filter((row) => row.id.length > 0);
+  return {
+    reviews,
+    pagination: normalizePagination(data.pagination, {
+      page: 1,
+      limit: 10,
+      count: reviews.length,
+    }),
+  };
+}
+
 export function normalizeAdminSellerDetailPayload(payload: unknown): AdminSellerDetail | null {
   const data = unwrapPayload(payload);
   const seller = normalizeAdminSeller(data.seller);

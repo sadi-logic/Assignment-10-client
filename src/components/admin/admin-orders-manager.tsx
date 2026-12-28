@@ -145,6 +145,8 @@ export function AdminOrdersManager({
   const [paymentStatus, setPaymentStatus] = useState<OrderPaymentFilter>(initialPaymentStatus);
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
   const [page, setPage] = useState(1);
   const [reloadToken, setReloadToken] = useState(0);
   const [result, setResult] = useState<OrdersState | null>(null);
@@ -161,8 +163,10 @@ export function AdminOrdersManager({
     if (status !== "all") params.set("status", status);
     if (paymentStatus !== "all") params.set("paymentStatus", paymentStatus);
     if (search) params.set("search", search);
+    if (fromDate) params.set("from", fromDate);
+    if (toDate) params.set("to", toDate);
     return params.toString();
-  }, [page, paymentStatus, search, status]);
+  }, [fromDate, page, paymentStatus, search, status, toDate]);
 
   const requestKey = `${queryString}#${reloadToken}`;
 
@@ -197,7 +201,12 @@ export function AdminOrdersManager({
   const error = result?.key === requestKey ? result.error : null;
   const summary = result?.data ?? null;
   const counts = summary?.counts ?? null;
-  const hasFilters = search !== "" || status !== "all" || paymentStatus !== "all";
+  const hasFilters =
+    search !== "" ||
+    status !== "all" ||
+    paymentStatus !== "all" ||
+    fromDate !== "" ||
+    toDate !== "";
 
   const retry = () => setReloadToken((token) => token + 1);
 
@@ -225,6 +234,8 @@ export function AdminOrdersManager({
     setSearch("");
     setStatus("all");
     setPaymentStatus("all");
+    setFromDate("");
+    setToDate("");
     setPage(1);
   };
 
@@ -452,10 +463,52 @@ export function AdminOrdersManager({
           </div>
         </div>
 
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:max-w-xl">
+          <div>
+            <label
+              htmlFor="admin-orders-from"
+              className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-muted"
+            >
+              Ordered from
+            </label>
+            <input
+              id="admin-orders-from"
+              type="date"
+              value={fromDate}
+              max={toDate || undefined}
+              onChange={(event) => {
+                setFromDate(event.target.value);
+                setPage(1);
+              }}
+              className="h-11 w-full rounded-full border border-brand-border bg-brand-cream/50 px-4 text-sm text-brand-plum focus-visible:border-brand-violet focus-visible:bg-brand-surface focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-violet/20"
+            />
+          </div>
+          <div>
+            <label
+              htmlFor="admin-orders-to"
+              className="mb-1.5 block font-mono text-[10px] font-semibold uppercase tracking-[0.14em] text-brand-muted"
+            >
+              Ordered to
+            </label>
+            <input
+              id="admin-orders-to"
+              type="date"
+              value={toDate}
+              min={fromDate || undefined}
+              onChange={(event) => {
+                setToDate(event.target.value);
+                setPage(1);
+              }}
+              className="h-11 w-full rounded-full border border-brand-border bg-brand-cream/50 px-4 text-sm text-brand-plum focus-visible:border-brand-violet focus-visible:bg-brand-surface focus-visible:outline-none focus-visible:ring-3 focus-visible:ring-brand-violet/20"
+            />
+          </div>
+        </div>
+
         <p className="text-xs leading-relaxed text-brand-muted">
           Counts and paid volume cover every order on Bechedaw. Search matches order references
           (like <span className="font-mono font-semibold text-brand-plum">#A1B2C3</span>), buyer or
-          seller names, emails, shop names and listing titles.
+          seller names, emails, shop names and listing titles. Date filters narrow the list to
+          orders placed on or between the chosen days.
         </p>
       </section>
 

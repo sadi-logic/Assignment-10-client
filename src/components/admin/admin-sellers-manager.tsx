@@ -4,10 +4,15 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import Image from "next/image";
 import {
   BadgeCheck,
+  Ban,
   Check,
   Clock3,
+  Eye,
   FileText,
+  ImageOff,
   LoaderCircle,
+  PauseCircle,
+  PlayCircle,
   RefreshCw,
   Search,
   ShieldCheck,
@@ -21,6 +26,8 @@ import { toast } from "sonner";
 import {
   DashboardHeader,
   DashboardStatePanel,
+  OrderStatusBadge,
+  PaymentStatusBadge,
   StatusBadge,
   getInitials,
 } from "@/components/dashboard/ui";
@@ -40,12 +47,14 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   authFetch,
   describeApiError,
+  normalizeAdminSellerDetailPayload,
   normalizeAdminSellersPayload,
   type AdminSeller,
+  type AdminSellerDetail,
   type AdminSellerStatusFilter,
   type AdminSellersResult,
 } from "@/lib/dashboard-api";
-import { formatListingDate } from "@/lib/format";
+import { formatCount, formatDateTime, formatListingDate, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 const PAGE_LIMIT = 6;
@@ -58,13 +67,43 @@ const TABS: { value: AdminSellerStatusFilter; label: string }[] = [
   { value: "rejected", label: "Rejected" },
 ];
 
-type SellerAction = "approve" | "reject";
+type SellerAction = "approve" | "reject" | "suspend" | "unsuspend" | "ban" | "unban";
+type SellerAccessAction = "suspend" | "unsuspend" | "ban" | "unban";
 
 interface SellersResult {
   key: string;
   data: AdminSellersResult | null;
   error: string | null;
 }
+
+interface SellerDetailState {
+  id: string;
+  loading: boolean;
+  data: AdminSellerDetail | null;
+  error: string | null;
+}
+
+const ACCESS_COPY: Record<
+  SellerAccessAction,
+  { success: string; failure: string }
+> = {
+  suspend: {
+    success: "Seller suspended.",
+    failure: "We couldn't suspend this seller.",
+  },
+  unsuspend: {
+    success: "Seller suspension lifted.",
+    failure: "We couldn't lift the suspension.",
+  },
+  ban: {
+    success: "Seller banned.",
+    failure: "We couldn't ban this seller.",
+  },
+  unban: {
+    success: "Seller ban lifted.",
+    failure: "We couldn't lift the ban.",
+  },
+};
 
 function tabCount(
   tab: AdminSellerStatusFilter,
@@ -97,6 +136,14 @@ export function AdminSellersManager({
   const [rejectReason, setRejectReason] = useState("");
   const [rejectError, setRejectError] = useState<string | null>(null);
   const [rejecting, setRejecting] = useState(false);
+
+  const [detail, setDetail] = useState<SellerDetailState | null>(null);
+  const [accessBusy, setAccessBusy] = useState<{
+    id: string;
+    action: SellerAccessAction;
+  } | null>(null);
+  const [banTarget, setBanTarget] = useState<AdminSeller | null>(null);
+  const [banError, setBanError] = useState<string | null>(null);
 
   const queryString = useMemo(() => {
     const params = new URLSearchParams();
@@ -185,6 +232,58 @@ export function AdminSellersManager({
       description: `${seller.businessName || seller.application?.businessName || seller.name} can now publish listings.`,
     });
     refreshAfter(status !== "all");
+  };
+
+  const changeAccess = async (seller: AdminSeller, action: SellerAccessAction) => {
+    if (accessBusy) return;
+    setAccessBusy({ id: seller.id, action });
+    const res = await authFetch<{ seller?: unknown }>(`/admin/sellers/${seller.id}/access`, {
+      method: "PATCH",
+      body: JSON.stringify({ action }),
+    });
+    setAccessBusy(null);
+
+    if (!res.ok) {
+      toast.error(describeApiError(res, ACCESS_COPY[action].failure));
+      return;
+    }
+
+    toast.success(res.message || ACCESS_COPY[action].success, {
+      description:
+        action === "suspend"
+          ? "They can still buy, but can't list new items or fulfil orders while suspended."
+          : action === "ban"
+            ? "They can no longer sign in to Bechedaw."
+            : "Their seller tools are available again.",
+    });
+    setBanTarget(null);
+    setBanError(null);
+    refreshAfter(false);
+  };
+
+  const openDetail = (seller: AdminSeller) => {
+    setDetail({ id: seller.id, loading: true, data: null, error: null });
+    authFetch<unknown>(`/admin/sellers/${seller.id}`).then((res) => {
+      setDetail((current) => {
+        if (!current || current.id !== seller.id) return current;
+        if (!res.ok) {
+          return {
+            ...current,
+            loading: false,
+            error: describeApiError(res, "We couldn't load this seller's listings and sales."),
+          };
+        }
+        const parsed = normalizeAdminSellerDetailPayload(res.data);
+        if (!parsed) {
+          return {
+            ...current,
+            loading: false,
+            error: "This seller's details came back in an unexpected format. Please try again.",
+          };
+        }
+        return { id: seller.id, loading: false, data: parsed, error: null };
+      });
+    });
   };
 
   const openReject = (seller: AdminSeller) => {
@@ -380,6 +479,10 @@ export function AdminSellersManager({
               const isRejected = seller.sellerStatus === "rejected";
               const isApproved = seller.sellerStatus === "approved";
               const isPending = seller.sellerStatus === "pending";
+              const accessRowBusy = accessBusy?.id === seller.id;
+              const activeAccess = accessRowBusy ? accessBusy?.action : null;
+              const suspended = seller.isSuspended;
+              const banned = seller.isBanned;
 
               return (
                 <li
@@ -413,6 +516,17 @@ export function AdminSellersManager({
                               {seller.name}
                             </h2>
                             <StatusBadge status={seller.sellerStatus} />
+                            {seller.isBanned ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#b42318] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-white">
+                                <Ban className="size-3" aria-hidden />
+                                Banned
+                              </span>
+                            ) : seller.isSuspended ? (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-[#f5d9a8] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#93370d]">
+                                <PauseCircle className="size-3" aria-hidden />
+                                Suspended
+                              </span>
+                            ) : null}
                           </div>
                           <p className="mt-1 break-words text-xs text-brand-muted">
                             {seller.email}
@@ -509,7 +623,18 @@ export function AdminSellersManager({
                     </div>
 
                     {/* Actions */}
-                    <div className="flex flex-wrap items-center gap-2 lg:w-[136px] lg:shrink-0 lg:flex-col lg:items-stretch">
+                    <div className="flex flex-wrap items-center gap-2 lg:w-[148px] lg:shrink-0 lg:flex-col lg:items-stretch">
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        onClick={() => openDetail(seller)}
+                        className="h-9 rounded-full border-brand-border bg-brand-surface px-3.5 text-xs font-semibold text-brand-plum hover:border-brand-plum/25 hover:bg-brand-cream hover:text-brand-plum"
+                      >
+                        <Eye className="size-3.5" aria-hidden />
+                        Listings &amp; sales
+                      </Button>
+
                       {isPending || isRejected ? (
                         <Button
                           type="button"
@@ -546,6 +671,77 @@ export function AdminSellersManager({
                           <BadgeCheck className="size-3.5" aria-hidden />
                           Approved to sell
                         </span>
+                      ) : null}
+
+                      {isApproved && banned ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => changeAccess(seller, "unban")}
+                          disabled={accessBusy !== null}
+                          className="h-9 rounded-full border-brand-border bg-brand-surface px-3.5 text-xs font-semibold text-brand-plum hover:border-brand-plum/25 hover:bg-brand-cream hover:text-brand-plum"
+                        >
+                          {activeAccess === "unban" ? (
+                            <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+                          ) : (
+                            <PlayCircle className="size-3.5" aria-hidden />
+                          )}
+                          Unban seller
+                        </Button>
+                      ) : null}
+
+                      {isApproved && !banned && suspended ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => changeAccess(seller, "unsuspend")}
+                          disabled={accessBusy !== null}
+                          className="h-9 rounded-full border-brand-border bg-brand-surface px-3.5 text-xs font-semibold text-brand-plum hover:border-brand-plum/25 hover:bg-brand-cream hover:text-brand-plum"
+                        >
+                          {activeAccess === "unsuspend" ? (
+                            <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+                          ) : (
+                            <PlayCircle className="size-3.5" aria-hidden />
+                          )}
+                          Lift suspension
+                        </Button>
+                      ) : null}
+
+                      {isApproved && !banned && !suspended ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => changeAccess(seller, "suspend")}
+                          disabled={accessBusy !== null}
+                          className="h-9 rounded-full border-[#f5d9a8] bg-brand-surface px-3.5 text-xs font-semibold text-[#93370d] hover:bg-[#fff8ea] hover:text-[#7a2e0e]"
+                        >
+                          {activeAccess === "suspend" ? (
+                            <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+                          ) : (
+                            <PauseCircle className="size-3.5" aria-hidden />
+                          )}
+                          Suspend seller
+                        </Button>
+                      ) : null}
+
+                      {isApproved && !banned ? (
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="outline"
+                          onClick={() => {
+                            setBanError(null);
+                            setBanTarget(seller);
+                          }}
+                          disabled={accessBusy !== null}
+                          className="h-9 rounded-full border-[#fecdca] bg-brand-surface px-3.5 text-xs font-semibold text-[#b42318] hover:bg-[#fef3f2] hover:text-[#912018]"
+                        >
+                          <Ban className="size-3.5" aria-hidden />
+                          Ban seller
+                        </Button>
                       ) : null}
                     </div>
                   </div>
@@ -664,6 +860,300 @@ export function AdminSellersManager({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {/* Ban confirmation dialog */}
+      <Dialog
+        open={banTarget !== null}
+        onOpenChange={(open) => {
+          if (!open && !accessBusy) {
+            setBanTarget(null);
+            setBanError(null);
+          }
+        }}
+      >
+        <DialogContent className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-6 text-brand-plum shadow-[0_32px_64px_-24px_rgba(36,19,47,0.5)] sm:max-w-lg">
+          <DialogHeader className="text-left">
+            <DialogTitle className="font-display text-xl font-semibold tracking-[-0.02em] text-brand-plum">
+              Ban this seller?
+            </DialogTitle>
+            <DialogDescription className="text-sm leading-relaxed text-brand-muted">
+              {banTarget ? (
+                <>
+                  <span className="font-medium text-brand-plum">{banTarget.name}</span>
+                  {banTarget.businessName || banTarget.application?.businessName
+                    ? ` (${banTarget.businessName || banTarget.application?.businessName})`
+                    : ""}{" "}
+                  won&apos;t be able to sign in, buy or sell on Bechedaw. Their listings are
+                  hidden from buyers and existing orders stay on record. You can unban the account
+                  later.
+                </>
+              ) : null}
+            </DialogDescription>
+          </DialogHeader>
+
+          {banError ? (
+            <p
+              role="alert"
+              className="rounded-xl border border-[#fecdca] bg-[#fef3f2]/70 px-3.5 py-2.5 text-[13px] font-medium leading-relaxed text-[#b42318]"
+            >
+              {banError}
+            </p>
+          ) : null}
+
+          <DialogFooter className="mt-2 flex-row justify-end gap-2 border-0 bg-transparent p-0">
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setBanTarget(null);
+                setBanError(null);
+              }}
+              disabled={accessBusy !== null}
+              className="h-10 rounded-full border-brand-border bg-brand-surface px-4 text-[13px] font-semibold text-brand-plum hover:bg-brand-cream hover:text-brand-plum"
+            >
+              Keep account active
+            </Button>
+            <Button
+              type="button"
+              onClick={() => {
+                if (banTarget) void changeAccess(banTarget, "ban");
+              }}
+              disabled={accessBusy !== null}
+              className="h-10 rounded-full bg-[#b42318] px-4 text-[13px] font-semibold text-white hover:bg-[#912018]"
+            >
+              {accessBusy?.action === "ban" ? (
+                <LoaderCircle className="size-4 animate-spin" aria-hidden />
+              ) : (
+                <Ban className="size-4" aria-hidden />
+              )}
+              {accessBusy?.action === "ban" ? "Banning…" : "Ban seller"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Seller detail dialog: listings + sales */}
+      <Dialog
+        open={detail !== null}
+        onOpenChange={(open) => {
+          if (!open) setDetail(null);
+        }}
+      >
+        <DialogContent className="max-h-[88vh] overflow-y-auto rounded-[1.5rem] border border-brand-border bg-brand-surface p-5 text-brand-plum shadow-[0_32px_64px_-24px_rgba(36,19,47,0.5)] sm:max-w-2xl sm:p-6">
+          <DialogHeader className="text-left">
+            <DialogTitle className="font-display text-xl font-semibold tracking-[-0.02em] text-brand-plum">
+              {detail?.data
+                ? detail.data.seller.businessName || detail.data.seller.name
+                : "Seller listings & sales"}
+            </DialogTitle>
+            <DialogDescription className="text-sm leading-relaxed text-brand-muted">
+              {detail?.data
+                ? `${detail.data.seller.name}${
+                    detail.data.seller.email ? ` · ${detail.data.seller.email}` : ""
+                  }`
+                : "Their listings on Bechedaw and every order buyers placed for them."}
+            </DialogDescription>
+          </DialogHeader>
+
+          {detail?.loading ? (
+            <div aria-label="Loading seller details" className="space-y-3">
+              <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+                {[0, 1, 2, 3, 4, 5].map((item) => (
+                  <div
+                    key={item}
+                    className="h-[72px] animate-pulse rounded-2xl border border-brand-border bg-brand-cream/60"
+                  />
+                ))}
+              </div>
+              <div className="h-36 animate-pulse rounded-2xl border border-brand-border bg-brand-cream/60" />
+              <div className="h-36 animate-pulse rounded-2xl border border-brand-border bg-brand-cream/60" />
+            </div>
+          ) : detail?.error || !detail?.data ? (
+            <div className="rounded-2xl border border-[#fecdca] bg-[#fef3f2]/70 px-4 py-5 text-center">
+              <p className="text-sm font-medium leading-relaxed text-[#b42318]">
+                {detail?.error || "We couldn't load this seller's details."}
+              </p>
+            </div>
+          ) : (
+            <SellerDetailBody detail={detail.data} />
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+
+function SellerDetailBody({ detail }: { detail: AdminSellerDetail }) {
+  const { seller, listings, sales, stats } = detail;
+
+  return (
+    <div className="space-y-4">
+      <dl className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        <DetailStat label="Listings" value={formatCount(stats.listings)} />
+        <DetailStat label="Live now" value={formatCount(stats.liveListings)} />
+        <DetailStat label="Sold listings" value={formatCount(stats.soldListings)} />
+        <DetailStat label="Orders received" value={formatCount(stats.orders)} />
+        <DetailStat label="Paid orders" value={formatCount(stats.paidOrders)} />
+        <DetailStat label="Sales revenue" value={formatPrice(stats.revenue)} highlight />
+      </dl>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <StatusBadge status={seller.sellerStatus} />
+        {seller.isBanned ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#b42318] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-white">
+            <Ban className="size-3" aria-hidden />
+            Banned
+          </span>
+        ) : seller.isSuspended ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-[#f5d9a8] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-[#93370d]">
+            <PauseCircle className="size-3" aria-hidden />
+            Suspended
+          </span>
+        ) : null}
+        {seller.businessName ? (
+          <span className="inline-flex items-center gap-1 rounded-full bg-brand-cream px-2.5 py-1 font-mono text-[10px] font-semibold uppercase tracking-[0.1em] text-brand-muted">
+            <Store className="size-3" aria-hidden />
+            {seller.businessName}
+          </span>
+        ) : null}
+      </div>
+
+      {seller.businessDescription ? (
+        <p className="rounded-2xl bg-brand-cream/70 px-4 py-3 text-sm leading-relaxed text-brand-muted">
+          {seller.businessDescription}
+        </p>
+      ) : null}
+
+      <section aria-label="Seller listings" className="rounded-2xl border border-brand-border p-3.5">
+        <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-muted">
+          Listings ({formatCount(listings.length)})
+        </h3>
+        {listings.length === 0 ? (
+          <p className="mt-2 rounded-xl bg-brand-cream/60 px-3 py-4 text-center text-xs leading-relaxed text-brand-muted">
+            {seller.sellerStatus === "approved"
+              ? "This seller hasn't published any listings yet."
+              : "Listings appear here once the seller is approved and starts publishing."}
+          </p>
+        ) : (
+          <ul className="mt-2 divide-y divide-brand-border">
+            {listings.map((listing) => (
+              <li key={listing.id} className="flex items-center gap-3 py-2.5">
+                <span className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#efeaf2] text-brand-muted" aria-hidden>
+                  {listing.images[0] ? (
+                    <Image
+                      src={listing.images[0]}
+                      alt=""
+                      fill
+                      sizes="44px"
+                      unoptimized
+                      className="object-cover"
+                    />
+                  ) : (
+                    <ImageOff className="size-4" />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-brand-plum">
+                    {listing.title}
+                  </p>
+                  <p className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-brand-muted">
+                    <span className="font-semibold text-brand-plum">
+                      {formatPrice(listing.price)}
+                    </span>
+                    <StatusBadge status={listing.status} />
+                    {listing.createdAt ? (
+                      <span>Added {formatListingDate(listing.createdAt)}</span>
+                    ) : null}
+                  </p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+
+      <section aria-label="Seller sales" className="rounded-2xl border border-brand-border p-3.5">
+        <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-muted">
+          Sales ({formatCount(sales.length)})
+        </h3>
+        {sales.length === 0 ? (
+          <p className="mt-2 rounded-xl bg-brand-cream/60 px-3 py-4 text-center text-xs leading-relaxed text-brand-muted">
+            No orders yet. When a buyer checks out one of this seller&apos;s listings, the sale
+            will show up here.
+          </p>
+        ) : (
+          <ul className="mt-2 divide-y divide-brand-border">
+            {sales.map((order) => (
+              <li key={order.id} className="flex items-start gap-3 py-2.5">
+                <span className="relative grid size-11 shrink-0 place-items-center overflow-hidden rounded-xl bg-[#efeaf2] text-brand-muted" aria-hidden>
+                  {order.listing?.image ? (
+                    <Image
+                      src={order.listing.image}
+                      alt=""
+                      fill
+                      sizes="44px"
+                      unoptimized
+                      className="object-cover"
+                    />
+                  ) : (
+                    <ImageOff className="size-4" />
+                  )}
+                </span>
+                <div className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-semibold text-brand-plum">
+                    {order.listing?.title || "Bechedaw listing"}
+                  </p>
+                  <p className="mt-0.5 truncate text-xs text-brand-muted">
+                    Buyer:{" "}
+                    <span className="font-medium text-brand-plum">
+                      {order.buyer?.name || "Bechedaw member"}
+                    </span>
+                  </p>
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                    <OrderStatusBadge status={order.status} />
+                    <PaymentStatusBadge status={order.paymentStatus} />
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.12em] text-brand-muted">
+                      {formatDateTime(order.createdAt)}
+                    </span>
+                  </div>
+                </div>
+                <span className="shrink-0 font-display text-sm font-bold tracking-[-0.02em] text-brand-plum">
+                  {formatPrice(order.amount)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function DetailStat({
+  label,
+  value,
+  highlight = false,
+}: {
+  label: string;
+  value: string;
+  highlight?: boolean;
+}) {
+  return (
+    <div
+      className={cn(
+        "rounded-2xl px-3.5 py-3",
+        highlight ? "bg-brand-plum text-brand-cream" : "bg-brand-cream/70"
+      )}
+    >
+      <dt
+        className={cn(
+          "font-mono text-[10px] font-semibold uppercase tracking-[0.14em]",
+          highlight ? "text-brand-lime" : "text-brand-muted"
+        )}
+      >
+        {label}
+      </dt>
+      <dd className="mt-1 font-display text-lg font-bold tracking-[-0.02em]">{value}</dd>
     </div>
   );
 }
