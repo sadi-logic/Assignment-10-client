@@ -56,7 +56,7 @@ const PAGE_LIMIT = 6;
 const NOTE_MAX = 300;
 
 const TABS: { value: OrderStatusFilter; label: string }[] = [
-  { value: "all", label: "All orders" },
+  { value: "all", label: "All sales" },
   { value: "confirmed", label: "Confirmed" },
   { value: "shipped", label: "Shipped" },
   { value: "delivered", label: "Delivered" },
@@ -155,7 +155,7 @@ export function SellerOrdersManager() {
           error:
             res.status === 403
               ? "Order tools are only available to approved seller accounts."
-              : describeApiError(res, "We couldn't load your orders right now."),
+              : describeApiError(res, "We couldn't load your sales right now."),
         });
         return;
       }
@@ -282,8 +282,8 @@ export function SellerOrdersManager() {
             Seller dashboard
           </>
         }
-        title="My orders"
-        description="Paid orders for your listings, ready to fulfil. Confirm each handover and mark items delivered so buyers know what's happening and can leave a review."
+        title="My Sales"
+        description="Every order for your listings — buyer details, amounts, payment status and fulfilment in one place. Confirm each handover and mark items delivered so buyers know what's happening and can leave a review."
         actions={
           <Button asChild variant="outline" className={OUTLINE}>
             <Link href="/dashboard/seller/listings">
@@ -421,8 +421,8 @@ export function SellerOrdersManager() {
         <DashboardStatePanel
           icon={TriangleAlert}
           tone="danger"
-          title="We couldn't load your orders"
-          text={error || "Something went wrong while fetching your orders."}
+          title="We couldn't load your sales"
+          text={error || "Something went wrong while fetching your sales."}
         >
           <Button type="button" onClick={retry} className={PRIMARY}>
             <RefreshCw className="size-4" aria-hidden />
@@ -433,8 +433,8 @@ export function SellerOrdersManager() {
         hasFilters ? (
           <DashboardStatePanel
             icon={Search}
-            title="No orders match these filters"
-            text={"Try another status or a different search term \u2014 or clear the filters to see every order for your listings."}
+            title="No sales match these filters"
+            text={"Try another status or a different search term \u2014 or clear the filters to see every sale for your listings."}
           >
             <Button type="button" onClick={clearFilters} className={PRIMARY}>
               Clear filters
@@ -443,8 +443,8 @@ export function SellerOrdersManager() {
         ) : (
           <DashboardStatePanel
             icon={Package}
-            title="No orders yet"
-            text="When a buyer pays for one of your listings, the order will appear here so you can confirm handover, add a note and mark it delivered."
+            title="No sales yet"
+            text="When a buyer orders one of your listings, the sale will appear here so you can confirm handover, add a note and mark it delivered."
           >
             <Button asChild className={PRIMARY}>
               <Link href="/dashboard/seller/listings">
@@ -456,7 +456,7 @@ export function SellerOrdersManager() {
         )
       ) : (
         <>
-          <ul aria-label="Orders for your listings" className="space-y-3.5">
+          <ul aria-label="Sales for your listings" className="space-y-3.5">
             {data.orders.map((order) => {
               const listing = order.listing;
               const paid = order.paymentStatus === "paid";
@@ -660,7 +660,7 @@ export function SellerOrdersManager() {
             limit={data.pagination.limit}
             shown={data.orders.length}
             onPage={(next) => setPage(next)}
-            noun="orders"
+            noun="sales"
           />
         </>
       )}
@@ -835,7 +835,7 @@ export function SellerOrdersManager() {
 
 function OrdersSkeleton() {
   return (
-    <div aria-label="Loading your orders" className="space-y-3.5">
+    <div aria-label="Loading your sales" className="space-y-3.5">
       {[0, 1, 2].map((item) => (
         <div
           key={item}

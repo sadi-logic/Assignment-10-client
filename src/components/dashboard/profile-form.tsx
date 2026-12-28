@@ -65,6 +65,18 @@ const profileSchema = z.object({
       (value) => value === "" || isHttpUrl(value),
       "Photo must be a valid http(s) image URL."
     ),
+  businessName: z
+    .string()
+    .trim()
+    .max(80, "Business name can be at most 80 characters.")
+    .refine(
+      (value) => value === "" || value.length >= 2,
+      "Business name must be at least 2 characters."
+    ),
+  businessDescription: z
+    .string()
+    .trim()
+    .max(600, "Business description can be at most 600 characters."),
 });
 
 type ProfileFormValues = z.infer<typeof profileSchema>;
@@ -81,6 +93,8 @@ function toFormValues(profile: MemberProfile): ProfileFormValues {
     phone: profile.phone,
     address: profile.address,
     profileImage: profile.profileImage,
+    businessName: profile.businessName,
+    businessDescription: profile.businessDescription,
   };
 }
 
@@ -127,7 +141,14 @@ export function ProfileForm() {
     formState: { errors, isSubmitting, isDirty },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
-    defaultValues: { name: "", phone: "", address: "", profileImage: "" },
+    defaultValues: {
+      name: "",
+      phone: "",
+      address: "",
+      profileImage: "",
+      businessName: "",
+      businessDescription: "",
+    },
     mode: "onTouched",
   });
 
@@ -172,6 +193,8 @@ export function ProfileForm() {
 
   const watchedImage = useWatch({ control, name: "profileImage" });
   const watchedName = useWatch({ control, name: "name" });
+  const watchedDescription = useWatch({ control, name: "businessDescription" });
+  const isSeller = profile?.role === "seller";
   const previewUrl = isHttpUrl((watchedImage ?? "").trim()) ? (watchedImage ?? "").trim() : "";
   const previewInitials = getInitials(watchedName || profile?.name || "");
 
@@ -179,14 +202,22 @@ export function ProfileForm() {
     if (!profile) return;
     setFormError(null);
 
+    const payload: Record<string, string> = {
+      name: values.name.trim(),
+      phone: values.phone.trim(),
+      address: values.address.trim(),
+      profileImage: values.profileImage.trim(),
+    };
+    if (profile.role === "seller") {
+      // The API rejects an empty business name (min 2 chars), so only send it
+      // once the seller has actually set one.
+      if (values.businessName.trim()) payload.businessName = values.businessName.trim();
+      payload.businessDescription = values.businessDescription.trim();
+    }
+
     const result = await authFetch<{ profile?: unknown }>("/profile", {
       method: "PATCH",
-      body: JSON.stringify({
-        name: values.name.trim(),
-        phone: values.phone.trim(),
-        address: values.address.trim(),
-        profileImage: values.profileImage.trim(),
-      }),
+      body: JSON.stringify(payload),
     });
 
     if (!result.ok) {
@@ -390,6 +421,98 @@ export function ProfileForm() {
                 </p>
               )}
             </div>
+
+            {isSeller ? (
+              <div className="space-y-5 rounded-2xl border border-brand-border bg-brand-cream/40 p-4">
+                <div>
+                  <p className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-violet">
+                    Shop details
+                  </p>
+                  <p className="mt-1 text-xs leading-relaxed text-brand-muted">
+                    Shown on your public shop page and beside every listing you publish.
+                  </p>
+                </div>
+                <div className="space-y-2">
+                  <Label
+                    htmlFor="profile-business-name"
+                    className="text-[13px] font-semibold text-brand-plum"
+                  >
+                    Business name
+                  </Label>
+                  <Input
+                    id="profile-business-name"
+                    type="text"
+                    autoComplete="organization"
+                    placeholder="e.g. Nusrat's Preloved Corner"
+                    aria-invalid={Boolean(errors.businessName)}
+                    aria-describedby={
+                      errors.businessName
+                        ? "profile-business-name-error"
+                        : "profile-business-name-hint"
+                    }
+                    className={FIELD_CLASS}
+                    {...register("businessName")}
+                  />
+                  {errors.businessName ? (
+                    <FieldError id="profile-business-name-error">
+                      {errors.businessName.message}
+                    </FieldError>
+                  ) : (
+                    <p
+                      id="profile-business-name-hint"
+                      className="text-xs leading-relaxed text-brand-muted"
+                    >
+                      2–80 characters. This is the name buyers see on your listings.
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <Label
+                      htmlFor="profile-business-description"
+                      className="text-[13px] font-semibold text-brand-plum"
+                    >
+                      Business description
+                    </Label>
+                    <span
+                      className={
+                        (watchedDescription ?? "").trim().length > 600
+                          ? "font-mono text-[11px] text-destructive"
+                          : "font-mono text-[11px] text-brand-muted"
+                      }
+                    >
+                      {(watchedDescription ?? "").trim().length}/600
+                    </span>
+                  </div>
+                  <Textarea
+                    id="profile-business-description"
+                    rows={4}
+                    placeholder="What do you sell, what condition are items in, and how do you handle handover?"
+                    aria-invalid={Boolean(errors.businessDescription)}
+                    aria-describedby={
+                      errors.businessDescription
+                        ? "profile-business-description-error"
+                        : "profile-business-description-hint"
+                    }
+                    className={TEXTAREA_CLASS}
+                    {...register("businessDescription")}
+                  />
+                  {errors.businessDescription ? (
+                    <FieldError id="profile-business-description-error">
+                      {errors.businessDescription.message}
+                    </FieldError>
+                  ) : (
+                    <p
+                      id="profile-business-description-hint"
+                      className="text-xs leading-relaxed text-brand-muted"
+                    >
+                      Up to 600 characters. Tell buyers about your shop and what you sell.
+                    </p>
+                  )}
+                </div>
+              </div>
+            ) : null}
 
             <div className="space-y-2">
               <Label

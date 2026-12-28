@@ -3,7 +3,15 @@
  * Every authenticated call goes through `authFetch`, which attaches the
  * short-lived BetterAuth JWT as `Authorization: Bearer <token>`.
  */
-import { API_URL, normalizeCategoriesPayload, normalizePagination, type MarketplaceCategory, type Pagination } from "./api";
+import {
+  API_URL,
+  normalizeCategoriesPayload,
+  normalizeListing,
+  normalizePagination,
+  type MarketplaceCategory,
+  type MarketplaceListing,
+  type Pagination,
+} from "./api";
 import { getAuthToken } from "./auth-client";
 import { normalizeOrderReview, type OrderReview } from "./reviews";
 
@@ -187,6 +195,7 @@ export interface ListingCounts {
   rejected: number;
   sold: number;
   active: number;
+  removed: number;
 }
 
 export interface MyListingsResult {
@@ -207,6 +216,7 @@ function normalizeCounts(raw: unknown): ListingCounts {
     rejected: pick("rejected"),
     sold: pick("sold"),
     active: pick("active"),
+    removed: pick("removed"),
   };
 }
 
@@ -227,11 +237,28 @@ export function normalizeMyListingsPayload(payload: unknown): MyListingsResult {
 export type AdminListingsResult = MyListingsResult;
 
 /** Status tabs available in the admin moderation queue. */
-export type AdminListingStatusFilter = "all" | "pending" | "approved" | "rejected";
+export type AdminListingStatusFilter =
+  | "all"
+  | "pending"
+  | "approved"
+  | "rejected"
+  | "sold"
+  | "removed";
+
+const ADMIN_LISTING_STATUSES: readonly AdminListingStatusFilter[] = [
+  "pending",
+  "approved",
+  "rejected",
+  "sold",
+  "removed",
+];
 
 /** Normalise the `?status=` query value the admin landed on. */
 export function parseAdminListingStatus(value: unknown): AdminListingStatusFilter {
-  return value === "pending" || value === "approved" || value === "rejected" ? value : "all";
+  const key = str(value).toLowerCase();
+  return (ADMIN_LISTING_STATUSES as readonly string[]).includes(key)
+    ? (key as AdminListingStatusFilter)
+    : "all";
 }
 
 /** `/api/admin/listings` returns listings + per-status counts + pagination. */
@@ -268,6 +295,8 @@ export interface AdminSeller {
   sellerStatus: ApplicationStatus;
   businessName: string;
   businessDescription: string;
+  isBanned: boolean;
+  isSuspended: boolean;
   createdAt: string;
   updatedAt: string;
   application: AdminApplication | null;
@@ -314,6 +343,8 @@ export function normalizeAdminSeller(raw: unknown): AdminSeller | null {
     sellerStatus: asApplicationStatus(raw.sellerStatus),
     businessName: firstStr(raw.businessName, app?.businessName),
     businessDescription: firstStr(raw.businessDescription, app?.businessDescription),
+    isBanned: raw.isBanned === true,
+    isSuspended: raw.isSuspended === true,
     createdAt: str(raw.createdAt),
     updatedAt: str(raw.updatedAt),
     application: app,
@@ -763,5 +794,926 @@ export function normalizeProfile(raw: unknown): MemberProfile | null {
     businessName: str(raw.businessName),
     businessDescription: str(raw.businessDescription),
     createdAt: str(raw.createdAt),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Shared analytics shapes                                             */
+/* ------------------------------------------------------------------ */
+
+export interface StatusCount {
+  status: string;
+  count: number;
+}
+
+export interface CategoryListingCount {
+  categoryId: string;
+  name: string;
+  listings: number;
+}
+
+function unwrapPayload(payload: unknown): Record<string, unknown> {
+  const root = isRecord(payload) ? payload : {};
+  return isRecord(root.data) ? root.data : root;
+}
+
+function nonNegative(value: unknown): number {
+  const numeric = Number(value);
+  return Number.isFinite(numeric) && numeric > 0 ? numeric : 0;
+}
+
+function wholeNonNegative(value: unknown): number {
+  return Math.floor(nonNegative(value));
+}
+
+function normalizeStatusCounts(raw: unknown): StatusCount[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isRecord)
+    .map((row) => ({ status: str(row.status).toLowerCase(), count: wholeNonNegative(row.count) }))
+    .filter((row) => row.status.length > 0);
+}
+
+function normalizeCategoryCounts(raw: unknown): CategoryListingCount[] {
+  if (!Array.isArray(raw)) return [];
+  return raw
+    .filter(isRecord)
+    .map((row) => ({
+      categoryId: firstStr(row.categoryId, row._id),
+      name: firstStr(row.name) || "Uncategorised",
+      listings: wholeNonNegative(row.listings),
+    }))
+    .filter((row) => row.name.length > 0);
+}
+
+/* ------------------------------------------------------------------ */
+/* Buyer analytics                                                     */
+/* ------------------------------------------------------------------ */
+
+export interface BuyerAnalyticsStats {
+  totalOrders: number;
+  paidOrders: number;
+  totalSpent: number;
+  wishlistCount: number;
+  totalReviews: number;
+}
+
+export interface BuyerMonthlyPoint {
+  month: string;
+  label: string;
+  orders: number;
+  spent: number;
+}
+
+export interface BuyerRecentOrder {
+  id: string;
+  amount: number;
+  status: OrderStatus;
+  paymentStatus: OrderPaymentStatus;
+  createdAt: string;
+  listingId: string;
+  listingTitle: string;
+  listingImage: string;
+  sellerName: string;
+}
+
+export interface BuyerRecentReview {
+  id: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  listingId: string;
+  listingTitle: string;
+  listingImage: string;
+}
+
+export interface BuyerAnalytics {
+  stats: BuyerAnalyticsStats;
+  monthly: BuyerMonthlyPoint[];
+  orderStatus: StatusCount[];
+  recentOrders: BuyerRecentOrder[];
+  recentReviews: BuyerRecentReview[];
+}
+
+export function normalizeBuyerAnalytics(payload: unknown): BuyerAnalytics {
+  const data = unwrapPayload(payload);
+  const stats = isRecord(data.stats) ? data.stats : {};
+  const monthly: BuyerMonthlyPoint[] = (Array.isArray(data.monthly) ? data.monthly : [])
+    .filter(isRecord)
+    .map((row) => ({
+      month: str(row.month),
+      label: str(row.label) || str(row.month),
+      orders: wholeNonNegative(row.orders),
+      spent: nonNegative(row.spent),
+    }));
+  const recentOrders: BuyerRecentOrder[] = (Array.isArray(data.recentOrders) ? data.recentOrders : [])
+    .filter(isRecord)
+    .map((row) => ({
+      id: firstStr(row.id, row._id),
+      amount: nonNegative(row.amount),
+      status: asOrderStatus(row.status),
+      paymentStatus: asPaymentStatus(row.paymentStatus),
+      createdAt: str(row.createdAt),
+      listingId: str(row.listingId),
+      listingTitle: firstStr(row.listingTitle) || "Bechedaw order",
+      listingImage: str(row.listingImage),
+      sellerName: firstStr(row.sellerName) || "Bechedaw seller",
+    }))
+    .filter((row) => row.id.length > 0);
+  const recentReviews: BuyerRecentReview[] = (Array.isArray(data.recentReviews) ? data.recentReviews : [])
+    .filter(isRecord)
+    .map((row) => ({
+      id: firstStr(row.id, row._id),
+      rating: Math.min(5, Math.max(0, Math.round(nonNegative(row.rating)))),
+      comment: str(row.comment),
+      createdAt: str(row.createdAt),
+      listingId: str(row.listingId),
+      listingTitle: firstStr(row.listingTitle) || "Bechedaw listing",
+      listingImage: str(row.listingImage),
+    }))
+    .filter((row) => row.id.length > 0);
+
+  return {
+    stats: {
+      totalOrders: wholeNonNegative(stats.totalOrders),
+      paidOrders: wholeNonNegative(stats.paidOrders),
+      totalSpent: nonNegative(stats.totalSpent),
+      wishlistCount: wholeNonNegative(stats.wishlistCount),
+      totalReviews: wholeNonNegative(stats.totalReviews),
+    },
+    monthly,
+    orderStatus: normalizeStatusCounts(data.orderStatus),
+    recentOrders,
+    recentReviews,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Seller analytics                                                    */
+/* ------------------------------------------------------------------ */
+
+export interface SellerAnalyticsStats {
+  totalListings: number;
+  activeListings: number;
+  pendingListings: number;
+  soldListings: number;
+  rejectedListings: number;
+  totalOrders: number;
+  paidOrders: number;
+  totalRevenue: number;
+  pendingShipments: number;
+}
+
+export interface SellerMonthlyPoint {
+  month: string;
+  label: string;
+  orders: number;
+  paidOrders: number;
+  revenue: number;
+}
+
+export interface SellerRecentOrder {
+  id: string;
+  amount: number;
+  status: OrderStatus;
+  paymentStatus: OrderPaymentStatus;
+  createdAt: string;
+  listingId: string;
+  listingTitle: string;
+  listingImage: string;
+  buyerName: string;
+  buyerEmail: string;
+}
+
+export interface SellerAnalytics {
+  stats: SellerAnalyticsStats;
+  monthly: SellerMonthlyPoint[];
+  monthlyRevenue: { month: string; label: string; revenue: number }[];
+  listingStatus: StatusCount[];
+  orderStatus: StatusCount[];
+  popularCategories: CategoryListingCount[];
+  recentOrders: SellerRecentOrder[];
+}
+
+export function normalizeSellerAnalytics(payload: unknown): SellerAnalytics {
+  const data = unwrapPayload(payload);
+  const stats = isRecord(data.stats) ? data.stats : {};
+  const monthly: SellerMonthlyPoint[] = (Array.isArray(data.monthly) ? data.monthly : [])
+    .filter(isRecord)
+    .map((row) => ({
+      month: str(row.month),
+      label: str(row.label) || str(row.month),
+      orders: wholeNonNegative(row.orders),
+      paidOrders: wholeNonNegative(row.paidOrders),
+      revenue: nonNegative(row.revenue),
+    }));
+  const monthlyRevenue = (Array.isArray(data.monthlyRevenue) ? data.monthlyRevenue : [])
+    .filter(isRecord)
+    .map((row) => ({
+      month: str(row.month),
+      label: str(row.label) || str(row.month),
+      revenue: nonNegative(row.revenue),
+    }));
+  const recentOrders: SellerRecentOrder[] = (Array.isArray(data.recentOrders) ? data.recentOrders : [])
+    .filter(isRecord)
+    .map((row) => ({
+      id: firstStr(row.id, row._id),
+      amount: nonNegative(row.amount),
+      status: asOrderStatus(row.status),
+      paymentStatus: asPaymentStatus(row.paymentStatus),
+      createdAt: str(row.createdAt),
+      listingId: str(row.listingId),
+      listingTitle: firstStr(row.listingTitle) || "Bechedaw order",
+      listingImage: str(row.listingImage),
+      buyerName: firstStr(row.buyerName) || "Bechedaw buyer",
+      buyerEmail: str(row.buyerEmail),
+    }))
+    .filter((row) => row.id.length > 0);
+
+  return {
+    stats: {
+      totalListings: wholeNonNegative(stats.totalListings),
+      activeListings: wholeNonNegative(stats.activeListings),
+      pendingListings: wholeNonNegative(stats.pendingListings),
+      soldListings: wholeNonNegative(stats.soldListings),
+      rejectedListings: wholeNonNegative(stats.rejectedListings),
+      totalOrders: wholeNonNegative(stats.totalOrders),
+      paidOrders: wholeNonNegative(stats.paidOrders),
+      totalRevenue: nonNegative(stats.totalRevenue),
+      pendingShipments: wholeNonNegative(stats.pendingShipments),
+    },
+    monthly,
+    monthlyRevenue,
+    listingStatus: normalizeStatusCounts(data.listingStatus),
+    orderStatus: normalizeStatusCounts(data.orderStatus),
+    popularCategories: normalizeCategoryCounts(data.popularCategories),
+    recentOrders,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin analytics                                                     */
+/* ------------------------------------------------------------------ */
+
+export interface AdminAnalyticsStats {
+  users: {
+    total: number;
+    buyers: number;
+    sellers: number;
+    admins: number;
+    sellersPending: number;
+    sellersApproved: number;
+    sellersRejected: number;
+    banned: number;
+    suspended: number;
+  };
+  listings: {
+    total: number;
+    pending: number;
+    approved: number;
+    active: number;
+    rejected: number;
+    sold: number;
+    removed: number;
+    featured: number;
+  };
+  orders: {
+    total: number;
+    paidOrders: number;
+    revenue: number;
+    pending: number;
+    confirmed: number;
+    shipped: number;
+    delivered: number;
+    cancelled: number;
+    refunded: number;
+  };
+  payments: { total: number; paidCount: number; paidVolume: number };
+  pendingSellerApplications: number;
+}
+
+export interface AdminRecentOrder {
+  id: string;
+  amount: number;
+  status: OrderStatus;
+  paymentStatus: OrderPaymentStatus;
+  createdAt: string;
+  listingTitle: string;
+  listingImage: string;
+  buyerName: string;
+  sellerName: string;
+}
+
+export interface AdminAnalytics {
+  stats: AdminAnalyticsStats;
+  monthlyListings: { month: string; label: string; count: number }[];
+  monthlyOrders: SellerMonthlyPoint[];
+  monthlyRevenue: { month: string; label: string; revenue: number }[];
+  listingStatus: StatusCount[];
+  orderStatus: StatusCount[];
+  popularCategories: CategoryListingCount[];
+  sellerApplications: {
+    total: number;
+    pending: number;
+    approved: number;
+    rejected: number;
+    statuses: StatusCount[];
+    monthly: {
+      month: string;
+      label: string;
+      submitted: number;
+      approved: number;
+      rejected: number;
+    }[];
+  };
+  topSellers: { sellerId: string; name: string; businessName: string; revenue: number; sales: number }[];
+  paymentStatus: { status: string; count: number; volume: number }[];
+  recentOrders: AdminRecentOrder[];
+}
+
+export function normalizeAdminAnalytics(payload: unknown): AdminAnalytics {
+  const data = unwrapPayload(payload);
+  const stats = isRecord(data.stats) ? data.stats : {};
+  const users = isRecord(stats.users) ? stats.users : {};
+  const listings = isRecord(stats.listings) ? stats.listings : {};
+  const orders = isRecord(stats.orders) ? stats.orders : {};
+  const payments = isRecord(stats.payments) ? stats.payments : {};
+  const apps = isRecord(data.sellerApplications) ? data.sellerApplications : {};
+
+  const monthlyOrders: SellerMonthlyPoint[] = (Array.isArray(data.monthlyOrders) ? data.monthlyOrders : [])
+    .filter(isRecord)
+    .map((row) => ({
+      month: str(row.month),
+      label: str(row.label) || str(row.month),
+      orders: wholeNonNegative(row.orders),
+      paidOrders: wholeNonNegative(row.paidOrders),
+      revenue: nonNegative(row.revenue),
+    }));
+  const monthlyListings = (Array.isArray(data.monthlyListings) ? data.monthlyListings : [])
+    .filter(isRecord)
+    .map((row) => ({
+      month: str(row.month),
+      label: str(row.label) || str(row.month),
+      count: wholeNonNegative(row.count),
+    }));
+  const monthlyRevenue = (Array.isArray(data.monthlyRevenue) ? data.monthlyRevenue : [])
+    .filter(isRecord)
+    .map((row) => ({
+      month: str(row.month),
+      label: str(row.label) || str(row.month),
+      revenue: nonNegative(row.revenue),
+    }));
+  const sellerMonthly = (Array.isArray(apps.monthly) ? apps.monthly : [])
+    .filter(isRecord)
+    .map((row) => ({
+      month: str(row.month),
+      label: str(row.label) || str(row.month),
+      submitted: wholeNonNegative(row.submitted),
+      approved: wholeNonNegative(row.approved),
+      rejected: wholeNonNegative(row.rejected),
+    }));
+  const topSellers = (Array.isArray(data.topSellers) ? data.topSellers : [])
+    .filter(isRecord)
+    .map((row) => ({
+      sellerId: str(row.sellerId),
+      name: firstStr(row.name) || "Bechedaw seller",
+      businessName: str(row.businessName),
+      revenue: nonNegative(row.revenue),
+      sales: wholeNonNegative(row.sales),
+    }));
+  const paymentStatus = (Array.isArray(data.paymentStatus) ? data.paymentStatus : [])
+    .filter(isRecord)
+    .map((row) => ({
+      status: str(row.status).toLowerCase(),
+      count: wholeNonNegative(row.count),
+      volume: nonNegative(row.volume),
+    }))
+    .filter((row) => row.status.length > 0);
+  const recentOrders: AdminRecentOrder[] = (Array.isArray(data.recentOrders) ? data.recentOrders : [])
+    .filter(isRecord)
+    .map((row) => ({
+      id: firstStr(row.id, row._id),
+      amount: nonNegative(row.amount),
+      status: asOrderStatus(row.status),
+      paymentStatus: asPaymentStatus(row.paymentStatus),
+      createdAt: str(row.createdAt),
+      listingTitle: firstStr(row.listingTitle) || "Bechedaw order",
+      listingImage: str(row.listingImage),
+      buyerName: firstStr(row.buyerName) || "Bechedaw buyer",
+      sellerName: firstStr(row.sellerName) || "Bechedaw seller",
+    }))
+    .filter((row) => row.id.length > 0);
+
+  return {
+    stats: {
+      users: {
+        total: wholeNonNegative(users.total),
+        buyers: wholeNonNegative(users.buyers),
+        sellers: wholeNonNegative(users.sellers),
+        admins: wholeNonNegative(users.admins),
+        sellersPending: wholeNonNegative(users.sellersPending),
+        sellersApproved: wholeNonNegative(users.sellersApproved),
+        sellersRejected: wholeNonNegative(users.sellersRejected),
+        banned: wholeNonNegative(users.banned),
+        suspended: wholeNonNegative(users.suspended),
+      },
+      listings: {
+        total: wholeNonNegative(listings.total),
+        pending: wholeNonNegative(listings.pending),
+        approved: wholeNonNegative(listings.approved),
+        active: wholeNonNegative(listings.active),
+        rejected: wholeNonNegative(listings.rejected),
+        sold: wholeNonNegative(listings.sold),
+        removed: wholeNonNegative(listings.removed),
+        featured: wholeNonNegative(listings.featured),
+      },
+      orders: {
+        total: wholeNonNegative(orders.total),
+        paidOrders: wholeNonNegative(orders.paidOrders),
+        revenue: nonNegative(orders.revenue),
+        pending: wholeNonNegative(orders.pending),
+        confirmed: wholeNonNegative(orders.confirmed),
+        shipped: wholeNonNegative(orders.shipped),
+        delivered: wholeNonNegative(orders.delivered),
+        cancelled: wholeNonNegative(orders.cancelled),
+        refunded: wholeNonNegative(orders.refunded),
+      },
+      payments: {
+        total: wholeNonNegative(payments.total),
+        paidCount: wholeNonNegative(payments.paidCount),
+        paidVolume: nonNegative(payments.paidVolume),
+      },
+      pendingSellerApplications: wholeNonNegative(stats.pendingSellerApplications),
+    },
+    monthlyListings,
+    monthlyOrders,
+    monthlyRevenue,
+    listingStatus: normalizeStatusCounts(data.listingStatus),
+    orderStatus: normalizeStatusCounts(data.orderStatus),
+    popularCategories: normalizeCategoryCounts(data.popularCategories),
+    sellerApplications: {
+      total: wholeNonNegative(apps.total),
+      pending: wholeNonNegative(apps.pending),
+      approved: wholeNonNegative(apps.approved),
+      rejected: wholeNonNegative(apps.rejected),
+      statuses: normalizeStatusCounts(apps.statuses),
+      monthly: sellerMonthly,
+    },
+    topSellers,
+    paymentStatus,
+    recentOrders,
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Wishlist                                                            */
+/* ------------------------------------------------------------------ */
+
+export interface WishlistResult {
+  items: MarketplaceListing[];
+  ids: string[];
+  count: number;
+}
+
+export function normalizeWishlistPayload(payload: unknown): WishlistResult {
+  const data = unwrapPayload(payload);
+  const items = (Array.isArray(data.items) ? data.items : [])
+    .map(normalizeListing)
+    .filter((item): item is MarketplaceListing => item !== null);
+  const rawIds = Array.isArray(data.ids) ? data.ids.filter((id): id is string => typeof id === "string") : [];
+  const ids = rawIds.length > 0 ? rawIds : items.map((item) => item.id);
+  return { items, ids, count: ids.length };
+}
+
+export interface WishlistToggleResult {
+  ids: string[];
+  count: number;
+}
+
+export function normalizeWishlistToggle(payload: unknown): WishlistToggleResult {
+  const data = unwrapPayload(payload);
+  const ids = Array.isArray(data.ids)
+    ? data.ids.filter((id): id is string => typeof id === "string")
+    : [];
+  return { ids, count: wholeNonNegative(data.count ?? ids.length) };
+}
+
+/* ------------------------------------------------------------------ */
+/* Payment history (buyer + seller)                                    */
+/* ------------------------------------------------------------------ */
+
+export interface PaymentHistoryItem {
+  id: string;
+  transactionId: string;
+  amount: number;
+  method: string;
+  status: string;
+  createdAt: string;
+  orderId: string;
+  orderStatus: string;
+  orderPaymentStatus: string;
+  shippingAddress: string;
+  listingTitle: string;
+  listingImage: string;
+  sellerName: string;
+  sellerBusinessName: string;
+  sellerEmail: string;
+  buyerName: string;
+  buyerEmail: string;
+}
+
+export interface PaymentHistoryResult {
+  payments: PaymentHistoryItem[];
+  summary: {
+    totalTransactions: number;
+    totalPaid: number;
+    paidCount: number;
+    refundedAmount: number;
+  };
+  pagination: Pagination;
+}
+
+export function normalizePaymentHistory(payload: unknown, fallbackLimit = 8): PaymentHistoryResult {
+  const data = unwrapPayload(payload);
+  const payments: PaymentHistoryItem[] = (Array.isArray(data.payments) ? data.payments : [])
+    .filter(isRecord)
+    .map((row) => ({
+      id: firstStr(row.id, row._id, row.transactionId),
+      transactionId: str(row.transactionId),
+      amount: nonNegative(row.amount),
+      method: firstStr(row.method) || "card",
+      status: str(row.status).toLowerCase() || "pending",
+      createdAt: str(row.createdAt),
+      orderId: str(row.orderId),
+      orderStatus: str(row.orderStatus).toLowerCase(),
+      orderPaymentStatus: str(row.orderPaymentStatus).toLowerCase(),
+      shippingAddress: str(row.shippingAddress),
+      listingTitle: firstStr(row.listingTitle) || "Bechedaw order",
+      listingImage: str(row.listingImage),
+      sellerName: firstStr(row.sellerName) || "Bechedaw seller",
+      sellerBusinessName: str(row.sellerBusinessName),
+      sellerEmail: str(row.sellerEmail),
+      buyerName: firstStr(row.buyerName) || "Bechedaw buyer",
+      buyerEmail: str(row.buyerEmail),
+    }))
+    .filter((row) => row.id.length > 0);
+  const summary = isRecord(data.summary) ? data.summary : {};
+  return {
+    payments,
+    summary: {
+      totalTransactions: wholeNonNegative(summary.totalTransactions),
+      totalPaid: nonNegative(summary.totalPaid),
+      paidCount: wholeNonNegative(summary.paidCount),
+      refundedAmount: nonNegative(summary.refundedAmount),
+    },
+    pagination: normalizePagination(data.pagination, {
+      page: 1,
+      limit: fallbackLimit,
+      count: payments.length,
+    }),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Notifications                                                       */
+/* ------------------------------------------------------------------ */
+
+export interface NotificationItem {
+  id: string;
+  type: string;
+  title: string;
+  message: string;
+  link: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface NotificationsResult {
+  notifications: NotificationItem[];
+  unreadCount: number;
+  pagination: Pagination;
+}
+
+export function normalizeNotification(raw: unknown): NotificationItem | null {
+  if (!isRecord(raw)) return null;
+  const id = firstStr(raw.id, raw._id);
+  if (!id) return null;
+  return {
+    id,
+    type: str(raw.type),
+    title: str(raw.title),
+    message: str(raw.message),
+    link: str(raw.link),
+    read: raw.read === true,
+    createdAt: str(raw.createdAt),
+  };
+}
+
+export function normalizeNotificationsPayload(payload: unknown): NotificationsResult {
+  const data = unwrapPayload(payload);
+  const notifications = (Array.isArray(data.notifications) ? data.notifications : [])
+    .map(normalizeNotification)
+    .filter((item): item is NotificationItem => item !== null);
+  return {
+    notifications,
+    unreadCount: wholeNonNegative(data.unreadCount),
+    pagination: normalizePagination(data.pagination, {
+      page: 1,
+      limit: 10,
+      count: notifications.length,
+    }),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin users                                                         */
+/* ------------------------------------------------------------------ */
+
+export type AdminUserRole = "user" | "seller" | "admin";
+
+export interface AdminUser {
+  id: string;
+  name: string;
+  email: string;
+  phone: string;
+  address: string;
+  profileImage: string;
+  role: AdminUserRole;
+  sellerStatus: ApplicationStatus | null;
+  businessName: string;
+  businessDescription: string;
+  isBanned: boolean;
+  isSuspended: boolean;
+  createdAt: string;
+  updatedAt: string;
+  ordersCount: number;
+  totalSpent: number;
+  listingsCount: number;
+}
+
+export function normalizeAdminUser(raw: unknown): AdminUser | null {
+  if (!isRecord(raw)) return null;
+  const id = firstStr(raw.id, raw._id);
+  if (!id) return null;
+  const roleRaw = str(raw.role).toLowerCase();
+  const role: AdminUserRole =
+    roleRaw === "admin" || roleRaw === "seller" ? roleRaw : "user";
+  const sellerStatusRaw = str(raw.sellerStatus);
+  return {
+    id,
+    name: firstStr(raw.name) || "Bechedaw member",
+    email: str(raw.email),
+    phone: str(raw.phone),
+    address: str(raw.address),
+    profileImage: firstStr(raw.profileImage, raw.image),
+    role,
+    sellerStatus:
+      sellerStatusRaw === "approved" || sellerStatusRaw === "rejected" || sellerStatusRaw === "pending"
+        ? sellerStatusRaw
+        : null,
+    businessName: str(raw.businessName),
+    businessDescription: str(raw.businessDescription),
+    isBanned: raw.isBanned === true,
+    isSuspended: raw.isSuspended === true,
+    createdAt: str(raw.createdAt),
+    updatedAt: str(raw.updatedAt),
+    ordersCount: wholeNonNegative(raw.ordersCount),
+    totalSpent: nonNegative(raw.totalSpent),
+    listingsCount: wholeNonNegative(raw.listingsCount),
+  };
+}
+
+export interface AdminUsersResult {
+  users: AdminUser[];
+  counts: {
+    total: number;
+    buyers: number;
+    sellers: number;
+    admins: number;
+    banned: number;
+    suspended: number;
+  };
+  pagination: Pagination;
+}
+
+export type AdminUserRoleFilter = "all" | AdminUserRole;
+
+export function normalizeAdminUsersPayload(payload: unknown): AdminUsersResult {
+  const data = unwrapPayload(payload);
+  const users = (Array.isArray(data.users) ? data.users : [])
+    .map(normalizeAdminUser)
+    .filter((item): item is AdminUser => item !== null);
+  const counts = isRecord(data.counts) ? data.counts : {};
+  return {
+    users,
+    counts: {
+      total: wholeNonNegative(counts.total),
+      buyers: wholeNonNegative(counts.buyers),
+      sellers: wholeNonNegative(counts.sellers),
+      admins: wholeNonNegative(counts.admins),
+      banned: wholeNonNegative(counts.banned),
+      suspended: wholeNonNegative(counts.suspended),
+    },
+    pagination: normalizePagination(data.pagination, {
+      page: 1,
+      limit: 8,
+      count: users.length,
+    }),
+  };
+}
+
+export interface AdminUserDetail {
+  user: AdminUser;
+  orders: MarketplaceOrder[];
+}
+
+export function normalizeAdminUserDetailPayload(payload: unknown): AdminUserDetail | null {
+  const data = unwrapPayload(payload);
+  const user = normalizeAdminUser(data.user);
+  if (!user) return null;
+  const orders = (Array.isArray(data.orders) ? data.orders : [])
+    .map(normalizeOrder)
+    .filter((item): item is MarketplaceOrder => item !== null);
+  return { user, orders };
+}
+
+export function normalizeAdminUserPayload(payload: unknown): AdminUser | null {
+  const data = unwrapPayload(payload);
+  return normalizeAdminUser(data.user ?? data);
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin categories                                                    */
+/* ------------------------------------------------------------------ */
+
+export interface AdminCategory extends MarketplaceCategory {
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export function normalizeAdminCategory(raw: unknown): AdminCategory | null {
+  if (!isRecord(raw)) return null;
+  const id = firstStr(raw.id, raw._id);
+  const name = str(raw.name);
+  if (!id || !name) return null;
+  return {
+    id,
+    name,
+    slug: firstStr(raw.slug) || id,
+    description: str(raw.description),
+    image: str(raw.image),
+    listingCount: wholeNonNegative(raw.listingCount),
+    isActive: raw.isActive !== false,
+    createdAt: str(raw.createdAt),
+    updatedAt: str(raw.updatedAt),
+  };
+}
+
+export function normalizeAdminCategoriesPayload(payload: unknown): AdminCategory[] {
+  const data = unwrapPayload(payload);
+  return (Array.isArray(data.categories) ? data.categories : [])
+    .map(normalizeAdminCategory)
+    .filter((item): item is AdminCategory => item !== null);
+}
+
+export function normalizeAdminCategoryPayload(payload: unknown): AdminCategory | null {
+  const data = unwrapPayload(payload);
+  return normalizeAdminCategory(data.category ?? data);
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin transactions                                                  */
+/* ------------------------------------------------------------------ */
+
+export interface AdminTransactionParty {
+  id: string;
+  name: string;
+  email: string;
+  businessName: string;
+}
+
+export interface AdminTransaction {
+  id: string;
+  transactionId: string;
+  orderId: string;
+  amount: number;
+  method: string;
+  status: string;
+  createdAt: string;
+  orderStatus: string;
+  listingTitle: string;
+  buyer: AdminTransactionParty;
+  seller: AdminTransactionParty;
+}
+
+export interface AdminTransactionsResult {
+  transactions: AdminTransaction[];
+  summary: {
+    totalTransactions: number;
+    totalVolume: number;
+    paidVolume: number;
+    refundedVolume: number;
+    paidCount: number;
+    refundedCount: number;
+  };
+  statusCounts: StatusCount[];
+  pagination: Pagination;
+}
+
+function normalizeTransactionParty(raw: unknown): AdminTransactionParty {
+  const item = isRecord(raw) ? raw : {};
+  return {
+    id: str(item.id),
+    name: str(item.name),
+    email: str(item.email),
+    businessName: str(item.businessName),
+  };
+}
+
+export function normalizeAdminTransactionsPayload(payload: unknown): AdminTransactionsResult {
+  const data = unwrapPayload(payload);
+  const transactions: AdminTransaction[] = (Array.isArray(data.transactions) ? data.transactions : [])
+    .filter(isRecord)
+    .map((row) => ({
+      id: firstStr(row.id, row._id),
+      transactionId: str(row.transactionId),
+      orderId: str(row.orderId),
+      amount: nonNegative(row.amount),
+      method: firstStr(row.method) || "card",
+      status: str(row.status).toLowerCase() || "pending",
+      createdAt: str(row.createdAt),
+      orderStatus: str(row.orderStatus).toLowerCase(),
+      listingTitle: firstStr(row.listingTitle) || "Bechedaw order",
+      buyer: normalizeTransactionParty(row.buyer),
+      seller: normalizeTransactionParty(row.seller),
+    }))
+    .filter((row) => row.id.length > 0);
+  const summary = isRecord(data.summary) ? data.summary : {};
+  return {
+    transactions,
+    summary: {
+      totalTransactions: wholeNonNegative(summary.totalTransactions),
+      totalVolume: nonNegative(summary.totalVolume),
+      paidVolume: nonNegative(summary.paidVolume),
+      refundedVolume: nonNegative(summary.refundedVolume),
+      paidCount: wholeNonNegative(summary.paidCount),
+      refundedCount: wholeNonNegative(summary.refundedCount),
+    },
+    statusCounts: normalizeStatusCounts(data.statusCounts),
+    pagination: normalizePagination(data.pagination, {
+      page: 1,
+      limit: 10,
+      count: transactions.length,
+    }),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* Admin seller detail                                                 */
+/* ------------------------------------------------------------------ */
+
+export interface AdminSellerDetail {
+  seller: AdminSeller;
+  listings: ManagedListing[];
+  sales: MarketplaceOrder[];
+  stats: {
+    listings: number;
+    liveListings: number;
+    soldListings: number;
+    orders: number;
+    paidOrders: number;
+    revenue: number;
+  };
+}
+
+export function normalizeAdminSellerPayload(payload: unknown): AdminSeller | null {
+  const data = unwrapPayload(payload);
+  return normalizeAdminSeller(data.seller ?? data);
+}
+
+export function normalizeAdminSellerDetailPayload(payload: unknown): AdminSellerDetail | null {
+  const data = unwrapPayload(payload);
+  const seller = normalizeAdminSeller(data.seller);
+  if (!seller) return null;
+  const listings = (Array.isArray(data.listings) ? data.listings : [])
+    .map(normalizeManagedListing)
+    .filter((item): item is ManagedListing => item !== null);
+  const sales = (Array.isArray(data.sales) ? data.sales : [])
+    .map(normalizeOrder)
+    .filter((item): item is MarketplaceOrder => item !== null);
+  const stats = isRecord(data.stats) ? data.stats : {};
+  return {
+    seller,
+    listings,
+    sales,
+    stats: {
+      listings: wholeNonNegative(stats.listings),
+      liveListings: wholeNonNegative(stats.liveListings),
+      soldListings: wholeNonNegative(stats.soldListings),
+      orders: wholeNonNegative(stats.orders),
+      paidOrders: wholeNonNegative(stats.paidOrders),
+      revenue: nonNegative(stats.revenue),
+    },
   };
 }

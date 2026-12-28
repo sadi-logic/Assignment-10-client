@@ -165,8 +165,8 @@ export function SellerReviewsManager({ sellerId }: { sellerId: string }) {
           text="When a buyer leaves a review for one of your delivered orders, it will show up here with their rating, comment and the item they bought. Clear handover notes and prompt delivery go a long way."
         >
           <Button asChild className={PRIMARY}>
-            <Link href="/dashboard/seller/orders">
-              View my orders
+            <Link href="/dashboard/seller/sales">
+              View my sales
               <ArrowRight className="size-4" aria-hidden />
             </Link>
           </Button>
@@ -217,10 +217,10 @@ export function SellerReviewsManager({ sellerId }: { sellerId: string }) {
                 Reviews come from buyers whose paid orders you marked delivered, and they
                 can&apos;t be edited or removed. Reply-worthy feedback? Check the order in{" "}
                 <Link
-                  href="/dashboard/seller/orders"
+                  href="/dashboard/seller/sales"
                   className="font-semibold text-brand-violet underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet"
                 >
-                  My orders
+                  My Sales
                 </Link>
                 .
               </p>

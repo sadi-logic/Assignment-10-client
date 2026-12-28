@@ -8,6 +8,7 @@ import {
   ShoppingBag,
   Store,
 } from "lucide-react";
+import { BuyerDashboardInsights } from "@/components/buyer/buyer-dashboard-insights";
 import { DashboardShell } from "@/components/dashboard/dashboard-shell";
 import { DashboardHeader, getInitials } from "@/components/dashboard/ui";
 import { BuyerOrdersPreview } from "@/components/orders/buyer-orders-preview";
@@ -83,6 +84,9 @@ export default async function BuyerDashboardPage() {
             </>
           }
         />
+
+        {/* Aggregation-backed overview */}
+        <BuyerDashboardInsights />
 
         {/* Quick links */}
         <section aria-labelledby="buyer-quick-links-title">

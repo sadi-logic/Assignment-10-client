@@ -4,14 +4,19 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import type { LucideIcon } from "lucide-react";
 import {
+  Heart,
   LayoutDashboard,
   Package,
   PlusCircle,
+  Receipt,
   Settings,
   ShieldCheck,
   ShoppingBag,
   Star,
   Store,
+  Tags,
+  Users,
+  Wallet,
 } from "lucide-react";
 import type { DashboardRole } from "@/lib/dashboard";
 import { cn } from "@/lib/utils";
@@ -28,20 +33,29 @@ const NAV_BY_ROLE: Record<DashboardRole, NavItem[]> = {
     { href: "/dashboard/seller", label: "Overview", icon: LayoutDashboard, exact: true },
     { href: "/dashboard/seller/listings", label: "My Listings", icon: Package },
     { href: "/dashboard/seller/listings/new", label: "New Listing", icon: PlusCircle },
-    { href: "/dashboard/seller/orders", label: "My Orders", icon: ShoppingBag },
+    { href: "/dashboard/seller/sales", label: "My Sales", icon: ShoppingBag },
+    { href: "/dashboard/seller/purchases", label: "My Purchases", icon: Receipt },
     { href: "/dashboard/seller/reviews", label: "Reviews", icon: Star },
+    { href: "/dashboard/seller/payments", label: "Payments", icon: Wallet },
     { href: "/dashboard/profile", label: "Profile Settings", icon: Settings },
   ],
   admin: [
     { href: "/dashboard/admin", label: "Overview", icon: LayoutDashboard, exact: true },
-    { href: "/dashboard/admin/listings", label: "Moderate Listings", icon: ShieldCheck },
+    { href: "/dashboard/admin/users", label: "Users", icon: Users },
     { href: "/dashboard/admin/sellers", label: "Sellers", icon: Store },
+    { href: "/dashboard/admin/listings", label: "Moderate Listings", icon: ShieldCheck },
+    { href: "/dashboard/admin/categories", label: "Categories", icon: Tags },
     { href: "/dashboard/admin/orders", label: "Orders", icon: ShoppingBag },
+    { href: "/dashboard/admin/transactions", label: "Transactions", icon: Wallet },
+    { href: "/dashboard/admin/reviews", label: "Reviews", icon: Star },
     { href: "/dashboard/profile", label: "Profile Settings", icon: Settings },
   ],
   user: [
     { href: "/dashboard/user", label: "Overview", icon: LayoutDashboard, exact: true },
     { href: "/dashboard/user/orders", label: "My Orders", icon: ShoppingBag },
+    { href: "/dashboard/user/wishlist", label: "Wishlist", icon: Heart },
+    { href: "/dashboard/user/reviews", label: "Reviews", icon: Star },
+    { href: "/dashboard/user/payments", label: "Payments", icon: Wallet },
     { href: "/become-seller", label: "Become a Seller", icon: Store },
     { href: "/dashboard/profile", label: "Profile Settings", icon: Settings },
   ],

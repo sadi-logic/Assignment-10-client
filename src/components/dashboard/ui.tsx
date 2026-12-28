@@ -70,6 +70,11 @@ const STATUS_STYLES: Record<
     className: "border-transparent bg-brand-plum text-brand-cream",
     dot: "bg-brand-lime",
   },
+  removed: {
+    label: "Removed",
+    className: "border-brand-border bg-brand-cream text-brand-muted",
+    dot: "bg-brand-muted",
+  },
 };
 
 export function StatusBadge({
@@ -136,6 +141,11 @@ const ORDER_STATUS_STYLES: Record<string, PillMeta> = {
 };
 
 const PAYMENT_STATUS_STYLES: Record<string, PillMeta> = {
+  pending: {
+    label: "Payment pending",
+    className: "border-[#f5d9a8] bg-[#fff6e5] text-[#b54708]",
+    dot: "bg-[#dc6803]",
+  },
   paid: {
     label: "Paid",
     className: "border-transparent bg-brand-lime/65 text-brand-plum",

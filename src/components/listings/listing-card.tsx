@@ -1,12 +1,15 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
 import { motion } from "motion/react";
 import { ArrowUpRight, Heart, ImageOff, MapPin } from "lucide-react";
+import { toast } from "sonner";
 import { cardLift, heartPop, imageZoom, staggerItem } from "@/lib/motion";
 import { cn } from "@/lib/utils";
+import { ensureWishlist, useWishlist } from "@/lib/wishlist";
 
 export interface ListingCardData {
   id: string;
@@ -45,7 +48,32 @@ interface ListingCardProps {
 }
 
 export function ListingCard({ listing, priority = false }: ListingCardProps) {
-  const [wished, setWished] = useState(false);
+  const router = useRouter();
+  const pathname = usePathname();
+  const wishlist = useWishlist();
+  const [pending, setPending] = useState(false);
+  const wished = wishlist.isSaved(listing.id);
+
+  useEffect(() => {
+    void ensureWishlist();
+  }, []);
+
+  const handleWishlist = async () => {
+    if (pending) return;
+    setPending(true);
+    const outcome = await wishlist.toggle(listing.id);
+    setPending(false);
+    if (!outcome.ok) {
+      if (outcome.status === 401) {
+        toast.error("Log in to save listings to your wishlist.");
+        router.push(`/login?next=${encodeURIComponent(pathname || "/")}`);
+        return;
+      }
+      toast.error(outcome.message);
+      return;
+    }
+    toast.success(outcome.message);
+  };
 
   const href = `/listings/${listing.id}`;
   const conditionKey = listing.condition ? normalizeCondition(listing.condition) : "";
@@ -127,11 +155,13 @@ export function ListingCard({ listing, priority = false }: ListingCardProps) {
           </div>
         </Link>
 
-        {/* Wishlist toggle (local UI state until the wishlist API lands) */}
+        {/* Wishlist toggle persisted through /api/wishlist */}
         <motion.button
           type="button"
-          onClick={() => setWished((value) => !value)}
+          onClick={handleWishlist}
+          disabled={pending}
           aria-pressed={wished}
+          aria-busy={pending}
           aria-label={
             wished
               ? `Remove ${listing.title} from wishlist`

@@ -117,7 +117,13 @@ function statusCopy(order: MarketplaceOrder): string {
  * cancellation and resume-checkout for pending orders. All data is loaded from
  * `/api/orders` - no placeholder rows.
  */
-export function BuyerOrdersManager() {
+export function BuyerOrdersManager({
+  variant = "orders",
+}: {
+  variant?: "orders" | "purchases";
+} = {}) {
+  const isPurchases = variant === "purchases";
+  const basePath = isPurchases ? "/dashboard/seller/purchases" : "/dashboard/user/orders";
   const [status, setStatus] = useState<OrderStatusFilter>("all");
   const [page, setPage] = useState(1);
   const [reloadToken, setReloadToken] = useState(0);
@@ -265,11 +271,15 @@ export function BuyerOrdersManager() {
         eyebrow={
           <>
             <ShoppingBag className="size-3.5" aria-hidden />
-            Buyer dashboard
+            {isPurchases ? "Seller workspace" : "Buyer dashboard"}
           </>
         }
-        title="My orders"
-        description="Track every purchase from secure payment to delivery — receipts, seller handover notes and delivery progress in one place."
+        title={isPurchases ? "My purchases" : "My orders"}
+        description={
+          isPurchases
+            ? "Items you bought from other sellers while running your shop — delivery updates, receipts and verified reviews in one place."
+            : "Track every purchase from secure payment to delivery — receipts, seller handover notes and delivery progress in one place."
+        }
         actions={
           <Button asChild variant="outline" className={OUTLINE}>
             <Link href="/listings">
@@ -348,8 +358,12 @@ export function BuyerOrdersManager() {
         status === "all" ? (
           <DashboardStatePanel
             icon={ShoppingBag}
-            title="No orders yet"
-            text="When you buy something on Bechedaw, it will show up here — payment status, seller handover notes and delivery progress all in one place."
+            title={isPurchases ? "No purchases yet" : "No orders yet"}
+            text={
+              isPurchases
+                ? "When you buy something from another seller, it will show up here with payment status, handover notes and delivery progress."
+                : "When you buy something on Bechedaw, it will show up here — payment status, seller handover notes and delivery progress all in one place."
+            }
           >
             <Button
               asChild
@@ -452,6 +466,14 @@ export function BuyerOrdersManager() {
                           </span>
                         </p>
                       ) : null}
+
+                      <Link
+                        href={`${basePath}/${order.id}`}
+                        className="mt-3 inline-flex items-center gap-1.5 rounded-full text-xs font-semibold text-brand-violet underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet"
+                      >
+                        View order details, timeline &amp; receipt
+                        <ArrowRight className="size-3.5" aria-hidden />
+                      </Link>
 
                       <dl className="mt-3 grid gap-2.5 rounded-2xl bg-brand-cream/70 p-3.5 text-[13px] leading-relaxed sm:grid-cols-2">
                         <div>
