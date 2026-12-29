@@ -27,7 +27,10 @@ export interface SellerApplicationView {
   id: string;
   businessName: string;
   businessDescription: string;
+  /** Masked label ("Uploaded document") for private uploads, or legacy text. */
   nidOrDocument: string;
+  /** True when the application stores a private Cloudinary document reference. */
+  documentUploaded: boolean;
   status: SellerStatusValue;
   rejectionReason: string;
   reviewedAt: string | null;
@@ -125,11 +128,15 @@ export async function getMyApplicationForUser(
       .limit(1)
       .next();
     if (!doc) return null;
+    const storedDocument = asString(doc.nidOrDocument);
+    const documentUploaded = storedDocument.startsWith("cld:doc:");
     return {
       id: String(doc._id),
       businessName: asString(doc.businessName),
       businessDescription: asString(doc.businessDescription),
-      nidOrDocument: asString(doc.nidOrDocument),
+      // Never pass the private Cloudinary reference to the client component.
+      nidOrDocument: documentUploaded ? "Uploaded document" : storedDocument,
+      documentUploaded,
       status: asSellerStatus(doc.status) ?? "pending",
       rejectionReason: asString(doc.rejectionReason),
       reviewedAt: toIso(doc.reviewedAt),

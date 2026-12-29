@@ -63,7 +63,10 @@ export async function authFetch<T = unknown>(
   const headers = new Headers(init.headers);
   headers.set("Accept", "application/json");
   headers.set("Authorization", `Bearer ${token}`);
-  if (init.body !== undefined && !headers.has("Content-Type")) {
+  const isMultipart =
+    typeof FormData !== "undefined" && init.body instanceof FormData;
+  // Let the browser set the multipart boundary for FormData uploads.
+  if (init.body !== undefined && !isMultipart && !headers.has("Content-Type")) {
     headers.set("Content-Type", "application/json");
   }
 
@@ -107,6 +110,200 @@ export async function authFetch<T = unknown>(
 export function describeApiError(result: ApiResult<unknown>, fallback: string): string {
   if (result.errors.length > 0) return result.errors[0].message;
   return result.message || fallback;
+}
+
+/* ------------------------------------------------------------------ */
+/* Image uploads (Cloudinary via Express)                              */
+/* ------------------------------------------------------------------ */
+
+/** Server-side upload cap: 4 MB (Vercel functions accept ~4.5 MB bodies). */
+export const UPLOAD_MAX_BYTES = 4 * 1024 * 1024;
+/** File picker `accept` value shared by every upload control. */
+export const UPLOAD_ACCEPT = "image/jpeg,image/png,image/webp";
+const UPLOAD_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+export interface UploadedImage {
+  url: string;
+  publicId: string;
+  width: number;
+  height: number;
+  bytes: number;
+  format: string;
+}
+
+/** Opaque reference to a private Cloudinary document (`cld:doc:...`). */
+export interface UploadedDocument {
+  reference: string;
+  format: string;
+  bytes: number;
+}
+
+export interface SignedSellerDocument {
+  url: string;
+  format: string;
+  expiresAt: string;
+}
+
+/**
+ * Client-side pre-check for the file pickers. Returns a readable error or
+ * `null` when the file looks uploadable (the server still validates bytes).
+ */
+export function validateImageForUpload(file: File): string | null {
+  const type = (file.type || "").toLowerCase();
+  if (!UPLOAD_MIME_TYPES.includes(type)) {
+    return "Choose a JPG, PNG or WebP image.";
+  }
+  if (file.size === 0) return "That file is empty. Choose another image.";
+  if (file.size > UPLOAD_MAX_BYTES) {
+    return "Image is too large. Choose a file under 4 MB.";
+  }
+  return null;
+}
+
+function normalizeUploadedImage(raw: unknown): UploadedImage | null {
+  if (!isRecord(raw)) return null;
+  const url = str(raw.url);
+  if (!/^https?:\/\//i.test(url)) return null;
+  const rawBytes = Number(raw.bytes);
+  const rawWidth = Number(raw.width);
+  const rawHeight = Number(raw.height);
+  return {
+    url,
+    publicId: str(raw.publicId),
+    width: Number.isFinite(rawWidth) && rawWidth > 0 ? Math.round(rawWidth) : 0,
+    height: Number.isFinite(rawHeight) && rawHeight > 0 ? Math.round(rawHeight) : 0,
+    bytes: Number.isFinite(rawBytes) && rawBytes > 0 ? Math.round(rawBytes) : 0,
+    format: str(raw.format),
+  };
+}
+
+function normalizeUploadedDocument(raw: unknown): UploadedDocument | null {
+  if (!isRecord(raw)) return null;
+  const reference = str(raw.reference);
+  if (!reference.startsWith("cld:doc:")) return null;
+  const rawBytes = Number(raw.bytes);
+  return {
+    reference,
+    format: str(raw.format),
+    bytes: Number.isFinite(rawBytes) && rawBytes > 0 ? Math.round(rawBytes) : 0,
+  };
+}
+
+function normalizeSignedDocument(raw: unknown): SignedSellerDocument | null {
+  if (!isRecord(raw)) return null;
+  const url = str(raw.url);
+  if (!/^https?:\/\//i.test(url)) return null;
+  return {
+    url,
+    format: str(raw.format),
+    expiresAt: str(raw.expiresAt),
+  };
+}
+
+/** POSTs a single file as multipart/form-data under the field name `file`. */
+async function postMultipart<T>(
+  path: string,
+  file: File,
+  extract: (rootData: unknown) => T | null
+): Promise<ApiResult<T>> {
+  const token = await getAuthToken();
+  if (!token) {
+    return {
+      ok: false,
+      status: 401,
+      data: null,
+      message: "Your session has expired. Please log in again.",
+      errors: [],
+    };
+  }
+
+  const form = new FormData();
+  form.append("file", file, file.name || "image");
+
+  try {
+    const response = await fetch(`${API_URL}${path}`, {
+      method: "POST",
+      headers: {
+        Accept: "application/json",
+        Authorization: `Bearer ${token}`,
+      },
+      body: form,
+      cache: "no-store",
+    });
+    let body: unknown = null;
+    try {
+      body = await response.json();
+    } catch {
+      body = null;
+    }
+    const root = isRecord(body) ? body : {};
+    const errors = Array.isArray(root.errors)
+      ? root.errors
+          .filter(isRecord)
+          .map((issue) => ({ path: str(issue.path), message: str(issue.message) }))
+          .filter((issue) => issue.message)
+      : [];
+    const parsed = response.ok ? extract(root.data) : null;
+    const ok = response.ok && parsed !== null;
+    return {
+      ok,
+      status: response.status,
+      data: parsed,
+      message:
+        str(root.message) ||
+        (!ok && response.ok ? "The server returned an unexpected upload response." : ""),
+      errors,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      message: "We couldn't reach the server. Check your connection and try again.",
+      errors: [],
+    };
+  }
+}
+
+/** Uploads a square profile photo (any signed-in member). */
+export function uploadAvatarImage(file: File): Promise<ApiResult<UploadedImage>> {
+  return postMultipart("/uploads/avatar", file, (data) =>
+    normalizeUploadedImage(isRecord(data) ? data.upload : null)
+  );
+}
+
+/** Uploads a listing photo (approved, active sellers only). */
+export function uploadListingImage(file: File): Promise<ApiResult<UploadedImage>> {
+  return postMultipart("/uploads/listing", file, (data) =>
+    normalizeUploadedImage(isRecord(data) ? data.upload : null)
+  );
+}
+
+/** Uploads a private NID / business document for a seller application. */
+export function uploadSellerDocument(file: File): Promise<ApiResult<UploadedDocument>> {
+  return postMultipart("/uploads/document", file, (data) =>
+    normalizeUploadedDocument(isRecord(data) ? data.document : null)
+  );
+}
+
+/** Admin-only: short-lived signed link to a seller's uploaded document. */
+export async function fetchSellerDocument(
+  sellerId: string
+): Promise<ApiResult<SignedSellerDocument>> {
+  const res = await authFetch<{ document?: unknown }>(
+    `/admin/sellers/${encodeURIComponent(sellerId)}/document`
+  );
+  const document = res.ok ? normalizeSignedDocument(res.data?.document) : null;
+  if (res.ok && !document) {
+    return {
+      ok: false,
+      status: res.status,
+      data: null,
+      message: res.message || "The document link came back in an unexpected format.",
+      errors: res.errors,
+    };
+  }
+  return { ...res, ok: res.ok && document !== null, data: document };
 }
 
 /* ------------------------------------------------------------------ */
@@ -277,6 +474,8 @@ export interface AdminApplication {
   businessName: string;
   businessDescription: string;
   nidOrDocument: string;
+  /** True when the applicant uploaded a private document file. */
+  documentUploaded: boolean;
   status: ApplicationStatus;
   rejectionReason: string;
   reviewedAt: string | null;
@@ -315,6 +514,7 @@ function normalizeApplication(raw: unknown): AdminApplication | null {
     businessName: str(raw.businessName),
     businessDescription: str(raw.businessDescription),
     nidOrDocument: str(raw.nidOrDocument),
+    documentUploaded: raw.documentUploaded === true,
     status,
     rejectionReason: str(raw.rejectionReason),
     reviewedAt: str(raw.reviewedAt) || null,

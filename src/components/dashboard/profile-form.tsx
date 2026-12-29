@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,6 +12,8 @@ import {
   RotateCcw,
   Save,
   TriangleAlert,
+  Upload,
+  X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -27,9 +29,12 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/lib/auth-client";
 import {
+  UPLOAD_ACCEPT,
   authFetch,
   describeApiError,
   normalizeProfile,
+  uploadAvatarImage,
+  validateImageForUpload,
   type MemberProfile,
 } from "@/lib/dashboard-api";
 
@@ -131,6 +136,9 @@ export function ProfileForm() {
   const [reloadToken, setReloadToken] = useState(0);
   const [load, setLoad] = useState<LoadState | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
   const requestKey = `profile#${reloadToken}`;
 
   const {
@@ -138,6 +146,7 @@ export function ProfileForm() {
     control,
     handleSubmit,
     reset,
+    setValue,
     formState: { errors, isSubmitting, isDirty },
   } = useForm<ProfileFormValues>({
     resolver: zodResolver(profileSchema),
@@ -198,8 +207,36 @@ export function ProfileForm() {
   const previewUrl = isHttpUrl((watchedImage ?? "").trim()) ? (watchedImage ?? "").trim() : "";
   const previewInitials = getInitials(watchedName || profile?.name || "");
 
+  const handlePhotoSelected = async (file: File | undefined) => {
+    if (!file) return;
+    setUploadError(null);
+    const invalid = validateImageForUpload(file);
+    if (invalid) {
+      setUploadError(invalid);
+      return;
+    }
+    setUploading(true);
+    const res = await uploadAvatarImage(file);
+    setUploading(false);
+
+    if (!res.ok || !res.data) {
+      if (res.status === 401) {
+        toast.error("Your session has expired. Please log in again.");
+        router.push("/login?next=/dashboard/profile");
+        return;
+      }
+      setUploadError(describeApiError(res, "We couldn't upload your photo. Please try again."));
+      return;
+    }
+
+    setValue("profileImage", res.data.url, { shouldDirty: true, shouldValidate: true });
+    toast.success("Photo uploaded.", {
+      description: "Save changes to update your profile photo everywhere.",
+    });
+  };
+
   const onSubmit = async (values: ProfileFormValues) => {
-    if (!profile) return;
+    if (!profile || uploading) return;
     setFormError(null);
 
     const payload: Record<string, string> = {
@@ -315,8 +352,8 @@ export function ProfileForm() {
             <p className="mt-0.5 break-all text-xs text-brand-muted">{profile.email}</p>
             <p className="mt-3 flex items-start gap-1.5 text-left text-xs leading-relaxed text-brand-muted lg:text-left">
               <Camera className="mt-0.5 size-3.5 shrink-0 text-brand-violet" aria-hidden />
-              Paste a direct image link in the form to change your photo. Leave it blank to keep
-              your initials.
+              Upload a square photo so buyers and sellers can recognise you. Changes apply when
+              you save.
             </p>
           </div>
 
@@ -394,30 +431,72 @@ export function ProfileForm() {
 
             <div className="space-y-2">
               <Label
-                htmlFor="profile-image"
+                htmlFor="profile-photo-input"
                 className="text-[13px] font-semibold text-brand-plum"
               >
-                Profile photo URL{" "}
+                Profile photo{" "}
                 <span className="font-normal text-brand-muted">(optional)</span>
               </Label>
-              <Input
-                id="profile-image"
-                type="url"
-                inputMode="url"
-                autoComplete="off"
-                placeholder="https://images.example.com/me.jpg"
-                aria-invalid={Boolean(errors.profileImage)}
-                aria-describedby={
-                  errors.profileImage ? "profile-image-error" : "profile-image-hint"
-                }
-                className={FIELD_CLASS}
-                {...register("profileImage")}
+              <input
+                ref={photoInputRef}
+                id="profile-photo-input"
+                type="file"
+                accept={UPLOAD_ACCEPT}
+                className="sr-only"
+                disabled={uploading || isSubmitting}
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  void handlePhotoSelected(file);
+                }}
               />
-              {errors.profileImage ? (
+              <div className="flex flex-wrap items-center gap-2.5">
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={uploading || isSubmitting}
+                  onClick={() => photoInputRef.current?.click()}
+                  className="h-11 rounded-full border-brand-border bg-brand-surface px-4 text-sm font-semibold text-brand-plum hover:border-brand-violet/40 hover:bg-brand-cream hover:text-brand-plum"
+                >
+                  {uploading ? (
+                    <>
+                      <LoaderCircle className="size-4 animate-spin" aria-hidden />
+                      Uploading…
+                    </>
+                  ) : (
+                    <>
+                      <Upload className="size-4" aria-hidden />
+                      {previewUrl ? "Change photo" : "Upload photo"}
+                    </>
+                  )}
+                </Button>
+                {previewUrl ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    disabled={uploading || isSubmitting}
+                    onClick={() => {
+                      setUploadError(null);
+                      setValue("profileImage", "", {
+                        shouldDirty: true,
+                        shouldValidate: true,
+                      });
+                    }}
+                    className="h-11 rounded-full px-4 text-sm font-semibold text-brand-muted hover:bg-brand-cream hover:text-brand-plum"
+                  >
+                    <X className="size-4" aria-hidden />
+                    Remove photo
+                  </Button>
+                ) : null}
+              </div>
+              {uploadError ? (
+                <FieldError id="profile-image-error">{uploadError}</FieldError>
+              ) : errors.profileImage ? (
                 <FieldError id="profile-image-error">{errors.profileImage.message}</FieldError>
               ) : (
                 <p id="profile-image-hint" className="text-xs leading-relaxed text-brand-muted">
-                  A direct link to a square photo works best.
+                  JPG, PNG or WebP up to 4 MB. Square photos look best. Choose a file, then save
+                  your changes to apply it.
                 </p>
               )}
             </div>
@@ -552,14 +631,15 @@ export function ProfileForm() {
             onClick={() => {
               reset(toFormValues(profile), RESET_OPTIONS);
               setFormError(null);
+              setUploadError(null);
             }}
-            disabled={!isDirty || isSubmitting}
+            disabled={!isDirty || isSubmitting || uploading}
             className={OUTLINE}
           >
             <RotateCcw className="size-4" aria-hidden />
             Undo changes
           </Button>
-          <Button type="submit" disabled={isSubmitting} className={PRIMARY}>
+          <Button type="submit" disabled={isSubmitting || uploading} className={PRIMARY}>
             {isSubmitting ? (
               <>
                 <LoaderCircle className="size-4 animate-spin" aria-hidden />

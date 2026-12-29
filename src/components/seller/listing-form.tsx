@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -11,10 +11,10 @@ import {
   ArrowLeft,
   ImagePlus,
   LoaderCircle,
-  Plus,
   Save,
   Trash2,
   TriangleAlert,
+  Upload,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
@@ -34,7 +34,14 @@ import {
 } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
 import type { MarketplaceCategory } from "@/lib/api";
-import { authFetch, describeApiError } from "@/lib/dashboard-api";
+import {
+  UPLOAD_ACCEPT,
+  authFetch,
+  describeApiError,
+  uploadListingImage,
+  validateImageForUpload,
+  type UploadedImage,
+} from "@/lib/dashboard-api";
 import { cn } from "@/lib/utils";
 
 const CONDITIONS = [
@@ -85,8 +92,8 @@ const listingFormSchema = z.object({
         url: z
           .string()
           .trim()
-          .min(1, "Enter an image URL.")
-          .refine(isHttpUrl, "Use a full image URL starting with http:// or https://."),
+          .min(1, "Upload a photo for this slot.")
+          .refine(isHttpUrl, "Uploaded photos must be valid http(s) image URLs."),
       })
     )
     .min(1, "Add at least one photo.")
@@ -110,7 +117,7 @@ const DEFAULT_VALUES: ListingFormDefaults = {
   price: "",
   location: "",
   description: "",
-  images: [{ url: "" }],
+  images: [],
 };
 
 function FieldMessage({
@@ -135,6 +142,9 @@ export function ListingForm({
 }: ListingFormProps) {
   const router = useRouter();
   const [formError, setFormError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const photoInputRef = useRef<HTMLInputElement>(null);
 
   const {
     register,
@@ -155,8 +165,69 @@ export function ListingForm({
     | { message?: string; root?: { message?: string } }
     | undefined;
   const imageRootError = imageErrors?.root?.message ?? imageErrors?.message;
+  const photoCount = fields.length;
+
+  const handlePhotoFiles = async (files: File[]) => {
+    if (files.length === 0 || uploading) return;
+    setUploadError(null);
+
+    const slots = 6 - photoCount;
+    if (slots <= 0) {
+      setUploadError("You can add up to 6 photos. Remove one to upload another.");
+      return;
+    }
+
+    const accepted: File[] = [];
+    let notice: string | null = null;
+    for (const file of files) {
+      const invalid = validateImageForUpload(file);
+      if (invalid) {
+        if (!notice) notice = `${file.name || "That file"}: ${invalid}`;
+        continue;
+      }
+      if (accepted.length >= slots) {
+        if (!notice) {
+          notice = `You can add up to 6 photos — only ${slots} more could be added.`;
+        }
+        continue;
+      }
+      accepted.push(file);
+    }
+    if (notice) setUploadError(notice);
+    if (accepted.length === 0) return;
+
+    setUploading(true);
+    const results = await Promise.all(accepted.map((file) => uploadListingImage(file)));
+    setUploading(false);
+
+    const uploaded = results
+      .filter((result) => result.ok && result.data !== null)
+      .map((result) => result.data as UploadedImage);
+    if (uploaded.length > 0) {
+      append(uploaded.map((image) => ({ url: image.url })));
+    }
+
+    const failure = results.find((result) => !result.ok);
+    if (failure) {
+      if (failure.status === 401) {
+        toast.error("Your session has expired. Please log in again.");
+        router.push("/login?next=/dashboard/seller/listings");
+        return;
+      }
+      if (failure.status === 403) {
+        setUploadError(
+          "Photo uploads are available to approved, active sellers. Check your seller status and try again."
+        );
+        return;
+      }
+      setUploadError(
+        describeApiError(failure, "We couldn't upload one of your photos. Please try again.")
+      );
+    }
+  };
 
   const onSubmit = async (values: ListingFormValues) => {
+    if (uploading) return;
     setFormError(null);
 
     const payload = {
@@ -405,89 +476,148 @@ export function ListingForm({
 
       {/* Photos */}
       <fieldset className="space-y-4">
-        <div>
-          <legend className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-violet">
-            Photos
-          </legend>
-          <p className="mt-2 text-xs leading-relaxed text-brand-muted">
-            Paste direct image links (https://…). The first photo becomes the cover. Up to 6 photos.
+        <legend className="font-mono text-[10px] font-semibold uppercase tracking-[0.18em] text-brand-violet">
+          Photos
+        </legend>
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs leading-relaxed text-brand-muted">
+            Upload up to 6 JPG, PNG or WebP photos (max 4 MB each). The first photo becomes
+            the cover buyers see in search and browse.
           </p>
-        </div>
-
-        <ul className="space-y-3">
-          {fields.map((field, index) => {
-            const url = watchedImages?.[index]?.url?.trim() ?? "";
-            const valid = isHttpUrl(url);
-            const fieldError = errors.images?.[index]?.url?.message;
-            return (
-              <li key={field.id} className="flex items-start gap-2.5">
-                <div className="relative grid size-12 shrink-0 place-items-center overflow-hidden rounded-2xl border border-brand-border bg-brand-cream text-brand-muted">
-                  {valid ? (
-                    <Image
-                      src={url}
-                      alt=""
-                      fill
-                      sizes="48px"
-                      unoptimized
-                      className="object-cover"
-                    />
-                  ) : (
-                    <ImagePlus className="size-4" aria-hidden />
-                  )}
-                  {index === 0 && valid ? (
-                    <span className="absolute inset-x-0 bottom-0 bg-brand-plum/90 py-0.5 text-center font-mono text-[8px] font-semibold uppercase tracking-[0.1em] text-brand-lime">
-                      Cover
-                    </span>
-                  ) : null}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <label htmlFor={`listing-image-${index}`} className="sr-only">
-                    Photo {index + 1} URL
-                  </label>
-                  <Input
-                    id={`listing-image-${index}`}
-                    type="url"
-                    inputMode="url"
-                    autoComplete="off"
-                    placeholder="https://images.example.com/photo.jpg"
-                    aria-invalid={Boolean(fieldError)}
-                    aria-describedby={fieldError ? `listing-image-${index}-error` : undefined}
-                    className="h-12 rounded-2xl border-brand-border bg-brand-cream/50 px-4 text-sm text-brand-plum placeholder:text-brand-muted/70 focus-visible:border-brand-violet focus-visible:bg-brand-surface focus-visible:ring-3 focus-visible:ring-brand-violet/20 aria-invalid:border-destructive/70"
-                    {...register(`images.${index}.url` as const)}
-                  />
-                  {fieldError ? (
-                    <FieldMessage id={`listing-image-${index}-error`}>{fieldError}</FieldMessage>
-                  ) : null}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => remove(index)}
-                  disabled={fields.length <= 1}
-                  aria-label={`Remove photo ${index + 1}`}
-                  className="mt-0.5 grid size-12 shrink-0 place-items-center rounded-2xl border border-brand-border bg-brand-surface text-brand-muted transition-colors hover:border-[#fecdca] hover:bg-[#fef3f2] hover:text-[#b42318] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet disabled:pointer-events-none disabled:opacity-40"
-                >
-                  <Trash2 className="size-4" aria-hidden />
-                </button>
-              </li>
-            );
-          })}
-        </ul>
-
-        {imageRootError ? <FieldMessage>{imageRootError}</FieldMessage> : null}
-
-        {fields.length < 6 ? (
+          <input
+            ref={photoInputRef}
+            id="listing-photo-input"
+            type="file"
+            accept={UPLOAD_ACCEPT}
+            multiple
+            className="sr-only"
+            disabled={uploading || isSubmitting || photoCount >= 6}
+            onChange={(event) => {
+              const files = event.target.files ? Array.from(event.target.files) : [];
+              event.target.value = "";
+              void handlePhotoFiles(files);
+            }}
+          />
           <Button
             type="button"
             variant="outline"
-            onClick={() => append({ url: "" })}
-            className="h-11 rounded-full border-dashed border-brand-violet/40 bg-brand-surface px-5 text-[13px] font-semibold text-brand-violet hover:border-brand-violet hover:bg-brand-cream hover:text-brand-violet"
+            disabled={uploading || isSubmitting || photoCount >= 6}
+            onClick={() => photoInputRef.current?.click()}
+            className="h-11 shrink-0 rounded-full border-brand-violet/40 bg-brand-surface px-5 text-[13px] font-semibold text-brand-violet hover:border-brand-violet hover:bg-brand-cream hover:text-brand-violet"
           >
-            <Plus className="size-4" aria-hidden />
-            Add another photo
+            {uploading ? (
+              <>
+                <LoaderCircle className="size-4 animate-spin" aria-hidden />
+                Uploading…
+              </>
+            ) : (
+              <>
+                <Upload className="size-4" aria-hidden />
+                {photoCount === 0 ? "Upload photos" : "Add more photos"}
+              </>
+            )}
           </Button>
+        </div>
+
+        {photoCount === 0 ? (
+          <button
+            type="button"
+            onClick={() => photoInputRef.current?.click()}
+            disabled={uploading || isSubmitting}
+            className="flex w-full flex-col items-center gap-2 rounded-2xl border border-dashed border-brand-violet/40 bg-brand-cream/40 px-4 py-8 text-center transition-colors hover:border-brand-violet hover:bg-brand-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet disabled:pointer-events-none disabled:opacity-60"
+          >
+            <span
+              className="grid size-11 place-items-center rounded-full bg-brand-violet/10 text-brand-violet"
+              aria-hidden
+            >
+              {uploading ? (
+                <LoaderCircle className="size-5 animate-spin" />
+              ) : (
+                <ImagePlus className="size-5" />
+              )}
+            </span>
+            <span className="text-sm font-semibold text-brand-plum">
+              {uploading ? "Uploading photos…" : "No photos yet"}
+            </span>
+            <span className="max-w-xs text-xs leading-relaxed text-brand-muted">
+              {uploading
+                ? "Hang tight while we optimise and upload your images."
+                : "Click to choose photos from your device. You can pick several at once."}
+            </span>
+          </button>
         ) : (
-          <p className="text-xs text-brand-muted">You&apos;ve reached the 6-photo limit.</p>
+          <ul className="grid gap-3 sm:grid-cols-2">
+            {fields.map((field, index) => {
+              const url = (watchedImages?.[index]?.url ?? "").trim();
+              const valid = isHttpUrl(url);
+              const fieldError = errors.images?.[index]?.url?.message;
+              return (
+                <li
+                  key={field.id}
+                  className="flex items-center gap-3 rounded-2xl border border-brand-border bg-brand-cream/40 p-2.5"
+                >
+                  <div className="relative grid size-20 shrink-0 place-items-center overflow-hidden rounded-xl border border-brand-border bg-brand-cream text-brand-muted">
+                    {valid ? (
+                      <Image
+                        src={url}
+                        alt={`Photo ${index + 1} preview`}
+                        fill
+                        sizes="80px"
+                        unoptimized
+                        className="object-cover"
+                      />
+                    ) : (
+                      <ImagePlus className="size-4" aria-hidden />
+                    )}
+                    {index === 0 ? (
+                      <span className="absolute inset-x-0 bottom-0 bg-brand-plum/90 py-0.5 text-center font-mono text-[8px] font-semibold uppercase tracking-[0.1em] text-brand-lime">
+                        Cover
+                      </span>
+                    ) : null}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <p className="text-[13px] font-semibold text-brand-plum">
+                      {index === 0 ? "Cover photo" : `Photo ${index + 1}`}
+                    </p>
+                    <p
+                      className={cn(
+                        "mt-0.5 break-words text-[11px] leading-snug",
+                        fieldError ? "text-destructive" : "text-brand-muted"
+                      )}
+                    >
+                      {fieldError ?? "Uploaded and ready to publish."}
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => remove(index)}
+                      disabled={uploading || isSubmitting}
+                      className="mt-1.5 inline-flex items-center gap-1 rounded-full px-0.5 text-[11px] font-semibold text-brand-muted transition-colors hover:text-[#b42318] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet disabled:pointer-events-none disabled:opacity-40"
+                    >
+                      <Trash2 className="size-3" aria-hidden />
+                      Remove photo
+                    </button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
         )}
+
+        {uploading ? (
+          <p role="status" className="flex items-center gap-2 text-xs font-medium text-brand-violet">
+            <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+            Uploading and optimising your photos…
+          </p>
+        ) : null}
+
+        {uploadError ? <FieldMessage>{uploadError}</FieldMessage> : null}
+        {imageRootError ? <FieldMessage>{imageRootError}</FieldMessage> : null}
+
+        {photoCount >= 6 ? (
+          <p className="text-xs text-brand-muted">
+            You&apos;ve reached the 6-photo limit. Remove a photo to upload another.
+          </p>
+        ) : null}
       </fieldset>
 
       <div className="h-px bg-brand-border" />
@@ -506,7 +636,7 @@ export function ListingForm({
         </Button>
         <Button
           type="submit"
-          disabled={isSubmitting || categories.length === 0}
+          disabled={isSubmitting || uploading || categories.length === 0}
           className="h-12 rounded-full bg-brand-plum px-6 text-sm font-semibold text-brand-cream shadow-[0_18px_34px_-18px_rgba(36,19,47,0.75)] hover:bg-brand-plum/95 disabled:opacity-70"
         >
           {isSubmitting ? (

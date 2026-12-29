@@ -318,7 +318,14 @@ export default async function BecomeSellerPage() {
                         label="What you'll sell"
                         value={application.businessDescription}
                       />
-                      <DetailRow label="NID / document" value={application.nidOrDocument} />
+                      <DetailRow
+                        label="NID / document"
+                        value={
+                          application.documentUploaded
+                            ? "Uploaded document (private)"
+                            : application.nidOrDocument
+                        }
+                      />
                       <DetailRow
                         label="Submitted"
                         value={
@@ -391,11 +398,11 @@ export default async function BecomeSellerPage() {
                       <BecomeSellerForm
                         key={`${user.id}-reapply`}
                         mode="reapply"
+                        hasExistingDocument={application?.documentUploaded === true}
                         defaultValues={{
                           businessName: application?.businessName || user.businessName,
                           businessDescription:
                             application?.businessDescription || user.businessDescription,
-                          nidOrDocument: application?.nidOrDocument ?? "",
                         }}
                       />
                     </div>
@@ -419,6 +426,7 @@ export default async function BecomeSellerPage() {
                     <BecomeSellerForm
                       key={`${user.id}-apply`}
                       mode="apply"
+                      hasExistingDocument={application?.documentUploaded === true}
                       defaultValues={{
                         businessName: user.businessName,
                         businessDescription: user.businessDescription,

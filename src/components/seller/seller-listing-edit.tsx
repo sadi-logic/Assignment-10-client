@@ -44,7 +44,7 @@ function toFormDefaults(listing: ManagedListing): ListingFormDefaults {
     price: String(listing.price),
     location: listing.location,
     description: listing.description,
-    images: listing.images.length > 0 ? listing.images.map((url) => ({ url })) : [{ url: "" }],
+    images: listing.images.map((url) => ({ url })),
   };
 }
 

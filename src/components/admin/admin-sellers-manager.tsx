@@ -7,6 +7,7 @@ import {
   Ban,
   Check,
   Clock3,
+  ExternalLink,
   Eye,
   FileText,
   ImageOff,
@@ -47,12 +48,14 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   authFetch,
   describeApiError,
+  fetchSellerDocument,
   normalizeAdminSellerDetailPayload,
   normalizeAdminSellersPayload,
   type AdminSeller,
   type AdminSellerDetail,
   type AdminSellerStatusFilter,
   type AdminSellersResult,
+  type SignedSellerDocument,
 } from "@/lib/dashboard-api";
 import { formatCount, formatDateTime, formatListingDate, formatPrice } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -556,6 +559,9 @@ export function AdminSellersManager({
                           </dt>
                           <dd className="mt-1 break-words text-sm text-brand-plum">
                             {application?.nidOrDocument || "Not on file"}
+                            {application?.documentUploaded ? (
+                              <SellerDocumentAction key={seller.id} sellerId={seller.id} />
+                            ) : null}
                           </dd>
                         </div>
                         <div className="min-w-0 sm:col-span-2">
@@ -1024,6 +1030,29 @@ function SellerDetailBody({ detail }: { detail: AdminSellerDetail }) {
         </p>
       ) : null}
 
+      {seller.application?.documentUploaded ? (
+        <section
+          aria-label="Seller verification document"
+          className="rounded-2xl border border-brand-border bg-brand-cream/40 p-3.5"
+        >
+          <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-muted">
+            NID / business document
+          </h3>
+          <p className="mt-1 text-xs leading-relaxed text-brand-muted">
+            Uploaded privately by the seller. Opening it requests a signed link that expires
+            after 5 minutes.
+          </p>
+          <SellerDocumentAction key={seller.id} sellerId={seller.id} />
+        </section>
+      ) : seller.application?.nidOrDocument ? (
+        <p className="rounded-2xl bg-brand-cream/70 px-4 py-3 text-sm leading-relaxed text-brand-muted">
+          <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-muted">
+            Document on file:{" "}
+          </span>
+          {seller.application.nidOrDocument}
+        </p>
+      ) : null}
+
       <section aria-label="Seller listings" className="rounded-2xl border border-brand-border p-3.5">
         <h3 className="font-mono text-[10px] font-semibold uppercase tracking-[0.16em] text-brand-muted">
           Listings ({formatCount(listings.length)})
@@ -1126,6 +1155,68 @@ function SellerDetailBody({ detail }: { detail: AdminSellerDetail }) {
         )}
       </section>
     </div>
+  );
+}
+
+/**
+ * Admin-only control that requests a short-lived signed Cloudinary link for a
+ * seller's private NID / business document. The link is also rendered inline
+ * in case the browser blocks the new tab.
+ */
+function SellerDocumentAction({ sellerId }: { sellerId: string }) {
+  const [busy, setBusy] = useState(false);
+  const [link, setLink] = useState<SignedSellerDocument | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  const openDocument = async () => {
+    if (busy) return;
+    setBusy(true);
+    setError(null);
+    const res = await fetchSellerDocument(sellerId);
+    setBusy(false);
+    if (!res.ok || !res.data) {
+      setLink(null);
+      setError(describeApiError(res, "We couldn't prepare this document right now."));
+      return;
+    }
+    setLink(res.data);
+    window.open(res.data.url, "_blank", "noopener,noreferrer");
+  };
+
+  const expiresLabel = link?.expiresAt ? formatDateTime(link.expiresAt) : "";
+
+  return (
+    <span className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
+      <button
+        type="button"
+        onClick={() => void openDocument()}
+        disabled={busy}
+        className="inline-flex h-8 items-center gap-1.5 rounded-full border border-brand-violet/30 bg-brand-surface px-3 text-xs font-semibold text-brand-violet transition-colors hover:border-brand-violet hover:bg-brand-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet disabled:opacity-60"
+      >
+        {busy ? (
+          <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
+        ) : (
+          <Eye className="size-3.5" aria-hidden />
+        )}
+        {busy ? "Preparing secure link…" : link ? "View document again" : "View document"}
+      </button>
+      {link ? (
+        <a
+          href={link.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 text-xs font-semibold text-brand-violet underline decoration-brand-violet/40 underline-offset-4 transition-colors hover:text-brand-plum focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-violet"
+        >
+          <ExternalLink className="size-3.5" aria-hidden />
+          Secure link{expiresLabel ? ` (expires ${expiresLabel})` : ""}
+        </a>
+      ) : null}
+      {error ? (
+        <span role="alert" className="basis-full text-xs font-medium leading-relaxed text-[#b42318]">
+          {error}
+        </span>
+      ) : null}
+    </span>
   );
 }
 
