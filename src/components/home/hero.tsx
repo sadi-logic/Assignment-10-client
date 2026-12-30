@@ -16,8 +16,10 @@ import {
   heroContainer,
   heroCopy,
   heroCta,
+  heroHighlight,
   heroImageReveal,
   heroLine,
+  heroMainImage,
 } from "@/lib/motion";
 
 const TRUST_POINTS = ["Verified sellers", "Moderated listings", "Secure payments"] as const;
@@ -71,8 +73,13 @@ export function Hero() {
                 <motion.span variants={heroLine} className="relative inline-block">
                   <span
                     aria-hidden
-                    className="absolute inset-x-[-0.05em] bottom-[0.07em] h-[0.38em] -rotate-[1.2deg] rounded-[0.16em] bg-brand-lime"
-                  />
+                    className="absolute inset-x-[-0.05em] bottom-[0.07em] h-[0.38em] -rotate-[1.2deg]"
+                  >
+                    <motion.span
+                      variants={heroHighlight}
+                      className="absolute inset-0 origin-left rounded-[0.16em] bg-brand-lime"
+                    />
+                  </span>
                   <span className="relative">
                     second story<span className="text-brand-violet">.</span>
                   </span>
@@ -169,7 +176,7 @@ export function Hero() {
 
               {/* Main image frame */}
               <motion.div
-                variants={heroImageReveal}
+                variants={heroMainImage}
                 className="absolute inset-x-0 bottom-[11%] top-0 overflow-hidden rounded-[2.1rem] border-[6px] border-brand-surface bg-[#efeaf2] shadow-[0_44px_90px_-46px_rgba(36,19,47,0.65)] sm:rounded-[2.5rem]"
               >
                 <Image

@@ -17,7 +17,7 @@ export const DURATION = {
   fast: 0.22,
   base: 0.45,
   reveal: 0.65,
-  hero: 0.8,
+  hero: 0.6,
   image: 1.1,
 } as const;
 
@@ -101,7 +101,7 @@ export const staggerItem: Variants = {
 export const heroContainer: Variants = {
   hidden: {},
   visible: {
-    transition: { staggerChildren: 0.09, delayChildren: 0.08 },
+    transition: { staggerChildren: 0.07, delayChildren: 0.02 },
   },
 };
 
@@ -112,6 +112,15 @@ export const heroLine: Variants = {
     opacity: 1,
     y: "0%",
     transition: { duration: DURATION.hero, ease: EASE_OUT },
+  },
+};
+
+/** Lime highlight swipe: pair with `origin-left` so it grows from the left. */
+export const heroHighlight: Variants = {
+  hidden: { scaleX: 0 },
+  visible: {
+    scaleX: 1,
+    transition: { delay: 0.9, duration: 0.5, ease: EASE_OUT },
   },
 };
 
@@ -129,6 +138,15 @@ export const heroImageReveal: Variants = {
   hidden: { opacity: 0, scale: 1.06 },
   visible: {
     opacity: 1,
+    scale: 1,
+    transition: { duration: DURATION.image, ease: EASE_OUT },
+  },
+};
+
+/** Main hero sofa: visible from the start, only its scale eases into place. */
+export const heroMainImage: Variants = {
+  hidden: { scale: 1.06 },
+  visible: {
     scale: 1,
     transition: { duration: DURATION.image, ease: EASE_OUT },
   },
@@ -214,7 +232,7 @@ export const gentleFloat = (distance = 7, duration = 4.5, delay = 0): Variants =
     transition: {
       duration,
       delay,
-      repeat: Infinity,
+      repeat: 2,
       repeatType: "mirror",
       ease: EASE_IN_OUT,
     },
