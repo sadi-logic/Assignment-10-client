@@ -16,6 +16,8 @@ interface ImageSourcePickerProps {
   label: ReactNode;
   optional?: boolean;
   value: string;
+  /** Optional local preview (for example a selected file's object URL). */
+  previewSrc?: string;
   onValueChange: (value: string) => void;
   /** Called after the client validates the chosen file. */
   onFileSelected: (file: File) => void | Promise<void>;
@@ -41,6 +43,7 @@ export function ImageSourcePicker({
   label,
   optional = false,
   value,
+  previewSrc,
   onValueChange,
   onFileSelected,
   uploading = false,
@@ -58,8 +61,9 @@ export function ImageSourcePicker({
   const fileInputId = `${id}-file`;
   const busy = uploading || disabled;
   const trimmed = value.trim();
-  const previewUrl = isHttpsImageUrl(trimmed) || trimmed.startsWith("http://") ? trimmed : "";
-  const urlLooksInvalid = mode === "url" && trimmed.length > 0 && !previewUrl;
+  const valuePreview = isHttpsImageUrl(trimmed) || trimmed.startsWith("http://") ? trimmed : "";
+  const previewUrl = previewSrc?.trim() || valuePreview;
+  const urlLooksInvalid = mode === "url" && trimmed.length > 0 && !valuePreview;
 
   return (
     <div className="space-y-2">
@@ -197,7 +201,7 @@ export function ImageSourcePicker({
               </>
             )}
 
-            {onRemove && trimmed ? (
+            {onRemove && (trimmed || previewUrl) ? (
               <Button
                 type="button"
                 variant="ghost"

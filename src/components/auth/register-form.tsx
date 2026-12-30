@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
@@ -10,23 +10,22 @@ import {
   ArrowRight, Eye, EyeOff, LoaderCircle, ShoppingBag, Store, TriangleAlert, UserPlus,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ImageSourcePicker } from "@/components/dashboard/image-source-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { safeNextPath } from "@/lib/auth-redirect";
 import { signUp } from "@/lib/auth-client";
+import {
+  authFetch,
+  describeApiError,
+  uploadAvatarImage,
+  validateImageForUpload,
+} from "@/lib/dashboard-api";
+import { isHttpsImageUrl } from "@/lib/image-url";
 import { cn } from "@/lib/utils";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
 
 const registerSchema = z
   .object({
@@ -52,8 +51,8 @@ const registerSchema = z
       .trim()
       .max(500, "Photo URL can be at most 500 characters.")
       .refine(
-        (value) => value === "" || isHttpUrl(value),
-        "Photo must be a valid http(s) image URL."
+        (value) => value === "" || isHttpsImageUrl(value),
+        "Photo must be a valid https image URL."
       ),
   })
   .refine((values) => values.password === values.confirmPassword, {
@@ -102,11 +101,15 @@ export function RegisterForm({ next }: RegisterFormProps) {
   const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
+  const [photoFile, setPhotoFile] = useState<File | null>(null);
+  const [photoPreview, setPhotoPreview] = useState("");
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
   const {
     register,
     control,
     handleSubmit,
+    setValue,
     formState: { errors, isSubmitting },
   } = useForm<RegisterValues>({
     resolver: zodResolver(registerSchema),
@@ -122,42 +125,117 @@ export function RegisterForm({ next }: RegisterFormProps) {
   });
 
   const role = useWatch({ control, name: "role" });
+  const profileImageValue = useWatch({ control, name: "profileImage" });
   const nextPath = safeNextPath(next);
   const destination = nextPath ?? (role === "seller" ? "/become-seller" : "/");
   const loginHref =
     destination !== "/" ? `/login?next=${encodeURIComponent(destination)}` : "/login";
 
+  useEffect(() => {
+    return () => {
+      if (photoPreview) URL.revokeObjectURL(photoPreview);
+    };
+  }, [photoPreview]);
+
+  const handlePhotoSelected = (file: File) => {
+    setPhotoError(null);
+    const invalid = validateImageForUpload(file);
+    if (invalid) {
+      setPhotoError(invalid);
+      return;
+    }
+    setPhotoFile(file);
+    setPhotoPreview(URL.createObjectURL(file));
+    setValue("profileImage", "", { shouldDirty: true, shouldValidate: true });
+  };
+
+  const handlePhotoUrlChange = (next: string) => {
+    if (photoFile) setPhotoFile(null);
+    if (photoPreview) setPhotoPreview("");
+    setPhotoError(null);
+    setValue("profileImage", next, { shouldDirty: true, shouldValidate: true });
+  };
+
+  const clearPhoto = () => {
+    setPhotoFile(null);
+    setPhotoPreview("");
+    setPhotoError(null);
+    setValue("profileImage", "", { shouldDirty: true, shouldValidate: true });
+  };
+
   const onSubmit = async (values: RegisterValues) => {
     setFormError(null);
+    setPhotoError(null);
+    const selectedFile = photoFile;
+
+    // Sign up first (auto sign-in). A chosen file is uploaded and saved after
+    // the account exists; a pasted URL is saved as part of sign-up.
     try {
       const { error } = await signUp.email({
         name: values.name.trim(),
         email: values.email.trim().toLowerCase(),
         password: values.password,
         role: values.role,
-        profileImage: values.profileImage.trim(),
+        profileImage: selectedFile ? "" : values.profileImage.trim(),
       });
 
       if (error) {
         setFormError(describeSignUpError(error));
         return;
       }
-
-      if (values.role === "seller") {
-        toast.success("Seller account created", {
-          description: "Next, add your shop details so an admin can review your application.",
-        });
-      } else {
-        toast.success("Welcome to Bechedaw!", {
-          description: "Your buyer account is ready to go.",
-        });
-      }
-
-      router.push(destination);
-      router.refresh();
     } catch {
       setFormError("We couldn't reach the server. Check your connection and try again.");
+      return;
     }
+
+    let photoWarning: string | null = null;
+    if (selectedFile) {
+      try {
+        const upload = await uploadAvatarImage(selectedFile);
+        if (!upload.ok || !upload.data) {
+          const reason =
+            upload.status === 401
+              ? "we couldn't confirm your session in time"
+              : describeApiError(upload, "the upload service didn't respond");
+          photoWarning = `Your account was created, but we couldn't upload your photo (${reason}). You can add one anytime from your profile.`;
+        } else {
+          const saved = await authFetch("/profile", {
+            method: "PATCH",
+            body: JSON.stringify({
+              name: values.name.trim(),
+              profileImage: upload.data.url,
+            }),
+          });
+          if (!saved.ok) {
+            photoWarning = `Your account was created, but we couldn't save your photo (${describeApiError(
+              saved,
+              "the profile update failed"
+            )}). You can add one anytime from your profile.`;
+          }
+        }
+      } catch {
+        photoWarning =
+          "Your account was created, but we couldn't upload your photo. You can add one anytime from your profile.";
+      }
+    }
+
+    if (photoWarning) {
+      toast.warning("Account created - photo not saved", {
+        description: photoWarning,
+        duration: 10000,
+      });
+    } else if (values.role === "seller") {
+      toast.success("Seller account created", {
+        description: "Next, add your shop details so an admin can review your application.",
+      });
+    } else {
+      toast.success("Welcome to Bechedaw!", {
+        description: "Your buyer account is ready to go.",
+      });
+    }
+
+    router.push(destination);
+    router.refresh();
   };
 
   return (
@@ -249,41 +327,22 @@ export function RegisterForm({ next }: RegisterFormProps) {
           )}
         </div>
 
-        <div className="space-y-2">
-          <Label
-            htmlFor="register-image"
-            className="text-[13px] font-semibold text-brand-plum"
-          >
-            Profile photo URL{" "}
-            <span className="font-normal text-brand-muted">(optional)</span>
-          </Label>
-          <Input
-            id="register-image"
-            type="url"
-            inputMode="url"
-            autoComplete="off"
-            placeholder="https://images.example.com/me.jpg"
-            aria-invalid={Boolean(errors.profileImage)}
-            aria-describedby={
-              errors.profileImage ? "register-image-error" : "register-image-hint"
-            }
-            className={fieldClass}
-            {...register("profileImage")}
-          />
-          {errors.profileImage ? (
-            <p
-              id="register-image-error"
-              role="alert"
-              className="text-[13px] font-medium text-destructive"
-            >
-              {errors.profileImage.message}
-            </p>
-          ) : (
-            <p id="register-image-hint" className="text-xs leading-relaxed text-brand-muted">
-              Paste a direct link to a square photo. You can change it later in your profile.
-            </p>
-          )}
-        </div>
+        <ImageSourcePicker
+          id="register-photo"
+          label="Profile photo"
+          optional
+          value={profileImageValue ?? ""}
+          previewSrc={photoPreview}
+          onValueChange={handlePhotoUrlChange}
+          onFileSelected={handlePhotoSelected}
+          disabled={isSubmitting}
+          error={photoError ?? errors.profileImage?.message}
+          hint="Choose a JPG, PNG or WebP file up to 4 MB, or paste an https image URL. If you upload a file, your account is created first and the photo is attached right after."
+          preview="avatar"
+          uploadLabel="Upload photo"
+          urlPlaceholder="https://images.example.com/me.jpg"
+          onRemove={clearPhoto}
+        />
 
         <div className="space-y-2">
           <Label htmlFor="register-email" className="text-[13px] font-semibold text-brand-plum">
@@ -389,7 +448,7 @@ export function RegisterForm({ next }: RegisterFormProps) {
           {isSubmitting ? (
             <>
               <LoaderCircle className="size-4 animate-spin" aria-hidden />
-              Creating your account…
+              {photoFile ? "Creating account & uploading photo…" : "Creating your account…"}
             </>
           ) : (
             <>
