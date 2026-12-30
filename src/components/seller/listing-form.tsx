@@ -10,6 +10,7 @@ import { z } from "zod";
 import {
   ArrowLeft,
   ImagePlus,
+  Link2,
   LoaderCircle,
   Save,
   Trash2,
@@ -42,6 +43,7 @@ import {
   validateImageForUpload,
   type UploadedImage,
 } from "@/lib/dashboard-api";
+import { isHttpsImageUrl } from "@/lib/image-url";
 import { cn } from "@/lib/utils";
 
 const CONDITIONS = [
@@ -50,15 +52,6 @@ const CONDITIONS = [
   { value: "used", label: "Used", hint: "Gently worn, works well" },
   { value: "refurbished", label: "Refurbished", hint: "Repaired or restored" },
 ] as const;
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
 
 const listingFormSchema = z.object({
   title: z
@@ -92,8 +85,8 @@ const listingFormSchema = z.object({
         url: z
           .string()
           .trim()
-          .min(1, "Upload a photo for this slot.")
-          .refine(isHttpUrl, "Uploaded photos must be valid http(s) image URLs."),
+          .min(1, "Upload or paste a photo for this slot.")
+          .refine(isHttpsImageUrl, "Photos must be valid https image URLs."),
       })
     )
     .min(1, "Add at least one photo.")
@@ -144,6 +137,8 @@ export function ListingForm({
   const [formError, setFormError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
+  const [photoUrl, setPhotoUrl] = useState("");
+  const [photoUrlError, setPhotoUrlError] = useState<string | null>(null);
   const photoInputRef = useRef<HTMLInputElement>(null);
 
   const {
@@ -166,6 +161,30 @@ export function ListingForm({
     | undefined;
   const imageRootError = imageErrors?.root?.message ?? imageErrors?.message;
   const photoCount = fields.length;
+  const trimmedPhotoUrl = photoUrl.trim();
+  const photoUrlPreview = isHttpsImageUrl(trimmedPhotoUrl) ? trimmedPhotoUrl : "";
+
+  const addPhotoUrl = () => {
+    setPhotoUrlError(null);
+    if (photoCount >= 6) {
+      setPhotoUrlError("You can add up to 6 photos. Remove one to add another.");
+      return;
+    }
+    if (!trimmedPhotoUrl) {
+      setPhotoUrlError("Paste an https image URL first.");
+      return;
+    }
+    if (!isHttpsImageUrl(trimmedPhotoUrl)) {
+      setPhotoUrlError("Enter a valid https image URL, for example https://images.example.com/photo.jpg.");
+      return;
+    }
+    if ((watchedImages ?? []).some((image) => (image?.url ?? "").trim() === trimmedPhotoUrl)) {
+      setPhotoUrlError("That photo is already in your list.");
+      return;
+    }
+    append({ url: trimmedPhotoUrl });
+    setPhotoUrl("");
+  };
 
   const handlePhotoFiles = async (files: File[]) => {
     if (files.length === 0 || uploading) return;
@@ -481,8 +500,8 @@ export function ListingForm({
         </legend>
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <p className="text-xs leading-relaxed text-brand-muted">
-            Upload up to 6 JPG, PNG or WebP photos (max 4 MB each). The first photo becomes
-            the cover buyers see in search and browse.
+            Upload up to 6 JPG, PNG or WebP photos (max 4 MB each) or paste https image links.
+            The first photo becomes the cover buyers see in search and browse.
           </p>
           <input
             ref={photoInputRef}
@@ -519,6 +538,75 @@ export function ListingForm({
           </Button>
         </div>
 
+        <div className="rounded-2xl border border-brand-border bg-brand-cream/40 p-3.5">
+          <Label
+            htmlFor="listing-photo-url"
+            className="text-[13px] font-semibold text-brand-plum"
+          >
+            Or paste an image URL
+          </Label>
+          <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+            <Input
+              id="listing-photo-url"
+              type="url"
+              inputMode="url"
+              autoComplete="off"
+              value={photoUrl}
+              disabled={uploading || isSubmitting || photoCount >= 6}
+              onChange={(event) => {
+                setPhotoUrl(event.target.value);
+                if (photoUrlError) setPhotoUrlError(null);
+              }}
+              onKeyDown={(event) => {
+                if (event.key === "Enter") {
+                  event.preventDefault();
+                  addPhotoUrl();
+                }
+              }}
+              placeholder="https://images.example.com/photo.jpg"
+              aria-invalid={Boolean(photoUrlError)}
+              aria-describedby={photoUrlError ? "listing-photo-url-error" : "listing-photo-url-hint"}
+              className={`${FIELD_CLASS} h-11`}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              disabled={uploading || isSubmitting || photoCount >= 6 || !trimmedPhotoUrl}
+              onClick={addPhotoUrl}
+              className="h-11 shrink-0 rounded-full border-brand-violet/40 bg-brand-surface px-5 text-[13px] font-semibold text-brand-violet hover:border-brand-violet hover:bg-brand-cream hover:text-brand-violet"
+            >
+              <Link2 className="size-4" aria-hidden />
+              Add URL photo
+            </Button>
+          </div>
+          {photoUrlPreview ? (
+            <div className="relative mt-3 h-32 w-full max-w-xs overflow-hidden rounded-2xl border border-brand-border bg-brand-cream">
+              <Image
+                src={photoUrlPreview}
+                alt="Preview of the image URL"
+                fill
+                sizes="320px"
+                unoptimized
+                className="object-cover"
+              />
+              <span className="absolute inset-x-0 bottom-0 bg-brand-plum/90 py-1 text-center font-mono text-[9px] font-semibold uppercase tracking-[0.12em] text-brand-lime">
+                Preview — not added yet
+              </span>
+            </div>
+          ) : null}
+          {photoUrlError ? (
+            <div className="mt-2">
+              <FieldMessage id="listing-photo-url-error">{photoUrlError}</FieldMessage>
+            </div>
+          ) : (
+            <p id="listing-photo-url-hint" className="mt-2 text-xs leading-relaxed text-brand-muted">
+              {photoCount >= 6
+                ? "You already have 6 photos. Remove one to add another."
+                : "Paste a direct https:// link to an image you have the right to use."}
+            </p>
+          )}
+        </div>
+
         {photoCount === 0 ? (
           <button
             type="button"
@@ -541,15 +629,15 @@ export function ListingForm({
             </span>
             <span className="max-w-xs text-xs leading-relaxed text-brand-muted">
               {uploading
-                ? "Hang tight while we optimise and upload your images."
-                : "Click to choose photos from your device. You can pick several at once."}
+                ? "Hang tight while we upload your images."
+                : "Click to choose photos from your device, or paste an image URL above."}
             </span>
           </button>
         ) : (
           <ul className="grid gap-3 sm:grid-cols-2">
             {fields.map((field, index) => {
               const url = (watchedImages?.[index]?.url ?? "").trim();
-              const valid = isHttpUrl(url);
+              const valid = isHttpsImageUrl(url);
               const fieldError = errors.images?.[index]?.url?.message;
               return (
                 <li
@@ -606,7 +694,7 @@ export function ListingForm({
         {uploading ? (
           <p role="status" className="flex items-center gap-2 text-xs font-medium text-brand-violet">
             <LoaderCircle className="size-3.5 animate-spin" aria-hidden />
-            Uploading and optimising your photos…
+            Uploading your photos…
           </p>
         ) : null}
 

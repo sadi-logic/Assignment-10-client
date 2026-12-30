@@ -113,7 +113,7 @@ export function describeApiError(result: ApiResult<unknown>, fallback: string): 
 }
 
 /* ------------------------------------------------------------------ */
-/* Image uploads (Cloudinary via Express)                              */
+/* Image uploads (imgbb via Express)                                   */
 /* ------------------------------------------------------------------ */
 
 /** Server-side upload cap: 4 MB (Vercel functions accept ~4.5 MB bodies). */
@@ -275,6 +275,13 @@ export function uploadAvatarImage(file: File): Promise<ApiResult<UploadedImage>>
 /** Uploads a listing photo (approved, active sellers only). */
 export function uploadListingImage(file: File): Promise<ApiResult<UploadedImage>> {
   return postMultipart("/uploads/listing", file, (data) =>
+    normalizeUploadedImage(isRecord(data) ? data.upload : null)
+  );
+}
+
+/** Uploads a category cover image (admins only). */
+export function uploadCategoryImage(file: File): Promise<ApiResult<UploadedImage>> {
+  return postMultipart("/uploads/category", file, (data) =>
     normalizeUploadedImage(isRecord(data) ? data.upload : null)
   );
 }

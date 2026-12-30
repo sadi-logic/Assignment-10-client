@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -12,10 +12,9 @@ import {
   RotateCcw,
   Save,
   TriangleAlert,
-  Upload,
-  X,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ImageSourcePicker } from "@/components/dashboard/image-source-picker";
 import {
   DashboardStatePanel,
   FIELD_CLASS,
@@ -29,7 +28,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { useSession } from "@/lib/auth-client";
 import {
-  UPLOAD_ACCEPT,
   authFetch,
   describeApiError,
   normalizeProfile,
@@ -37,15 +35,7 @@ import {
   validateImageForUpload,
   type MemberProfile,
 } from "@/lib/dashboard-api";
-
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
+import { isHttpUrl, isHttpsImageUrl } from "@/lib/image-url";
 
 const profileSchema = z.object({
   name: z
@@ -67,8 +57,8 @@ const profileSchema = z.object({
     .trim()
     .max(500, "Photo URL can be at most 500 characters.")
     .refine(
-      (value) => value === "" || isHttpUrl(value),
-      "Photo must be a valid http(s) image URL."
+      (value) => value === "" || isHttpsImageUrl(value),
+      "Photo must be a valid https image URL."
     ),
   businessName: z
     .string()
@@ -138,7 +128,6 @@ export function ProfileForm() {
   const [formError, setFormError] = useState<string | null>(null);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
-  const photoInputRef = useRef<HTMLInputElement>(null);
   const requestKey = `profile#${reloadToken}`;
 
   const {
@@ -207,8 +196,7 @@ export function ProfileForm() {
   const previewUrl = isHttpUrl((watchedImage ?? "").trim()) ? (watchedImage ?? "").trim() : "";
   const previewInitials = getInitials(watchedName || profile?.name || "");
 
-  const handlePhotoSelected = async (file: File | undefined) => {
-    if (!file) return;
+  const handlePhotoSelected = async (file: File) => {
     setUploadError(null);
     const invalid = validateImageForUpload(file);
     if (invalid) {
@@ -429,77 +417,34 @@ export function ProfileForm() {
               )}
             </div>
 
-            <div className="space-y-2">
-              <Label
-                htmlFor="profile-photo-input"
-                className="text-[13px] font-semibold text-brand-plum"
-              >
-                Profile photo{" "}
-                <span className="font-normal text-brand-muted">(optional)</span>
-              </Label>
-              <input
-                ref={photoInputRef}
-                id="profile-photo-input"
-                type="file"
-                accept={UPLOAD_ACCEPT}
-                className="sr-only"
-                disabled={uploading || isSubmitting}
-                onChange={(event) => {
-                  const file = event.target.files?.[0];
-                  event.target.value = "";
-                  void handlePhotoSelected(file);
-                }}
-              />
-              <div className="flex flex-wrap items-center gap-2.5">
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={uploading || isSubmitting}
-                  onClick={() => photoInputRef.current?.click()}
-                  className="h-11 rounded-full border-brand-border bg-brand-surface px-4 text-sm font-semibold text-brand-plum hover:border-brand-violet/40 hover:bg-brand-cream hover:text-brand-plum"
-                >
-                  {uploading ? (
-                    <>
-                      <LoaderCircle className="size-4 animate-spin" aria-hidden />
-                      Uploading…
-                    </>
-                  ) : (
-                    <>
-                      <Upload className="size-4" aria-hidden />
-                      {previewUrl ? "Change photo" : "Upload photo"}
-                    </>
-                  )}
-                </Button>
-                {previewUrl ? (
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    disabled={uploading || isSubmitting}
-                    onClick={() => {
-                      setUploadError(null);
-                      setValue("profileImage", "", {
-                        shouldDirty: true,
-                        shouldValidate: true,
-                      });
-                    }}
-                    className="h-11 rounded-full px-4 text-sm font-semibold text-brand-muted hover:bg-brand-cream hover:text-brand-plum"
-                  >
-                    <X className="size-4" aria-hidden />
-                    Remove photo
-                  </Button>
-                ) : null}
-              </div>
-              {uploadError ? (
-                <FieldError id="profile-image-error">{uploadError}</FieldError>
-              ) : errors.profileImage ? (
-                <FieldError id="profile-image-error">{errors.profileImage.message}</FieldError>
-              ) : (
-                <p id="profile-image-hint" className="text-xs leading-relaxed text-brand-muted">
-                  JPG, PNG or WebP up to 4 MB. Square photos look best. Choose a file, then save
-                  your changes to apply it.
-                </p>
-              )}
-            </div>
+            <ImageSourcePicker
+              id="profile-photo"
+              label="Profile photo"
+              optional
+              value={watchedImage ?? ""}
+              onValueChange={(next) => {
+                setUploadError(null);
+                setValue("profileImage", next, {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                });
+              }}
+              onFileSelected={handlePhotoSelected}
+              uploading={uploading}
+              disabled={isSubmitting}
+              error={uploadError ?? errors.profileImage?.message}
+              hint="Choose a JPG, PNG or WebP file up to 4 MB, or paste an https image URL. Square photos look best — save changes to apply it."
+              preview="avatar"
+              uploadLabel="Upload profile photo"
+              urlPlaceholder="https://images.example.com/me.jpg"
+              onRemove={() => {
+                setUploadError(null);
+                setValue("profileImage", "", {
+                  shouldDirty: true,
+                  shouldValidate: true,
+                });
+              }}
+            />
 
             {isSeller ? (
               <div className="space-y-5 rounded-2xl border border-brand-border bg-brand-cream/40 p-4">

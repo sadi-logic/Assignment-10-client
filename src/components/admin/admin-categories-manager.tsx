@@ -16,6 +16,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { toast } from "sonner";
+import { ImageSourcePicker } from "@/components/dashboard/image-source-picker";
 import {
   DashboardHeader,
   DashboardStatePanel,
@@ -39,9 +40,12 @@ import {
   describeApiError,
   normalizeAdminCategoriesPayload,
   normalizeAdminCategoryPayload,
+  uploadCategoryImage,
+  validateImageForUpload,
   type AdminCategory,
 } from "@/lib/dashboard-api";
 import { formatCount, formatListingDate } from "@/lib/format";
+import { isHttpsImageUrl } from "@/lib/image-url";
 import { cn } from "@/lib/utils";
 
 const NAME_MAX = 60;
@@ -68,15 +72,6 @@ const EMPTY_FORM: CategoryForm = {
   isActive: true,
 };
 
-function isHttpUrl(value: string): boolean {
-  try {
-    const url = new URL(value);
-    return url.protocol === "http:" || url.protocol === "https:";
-  } catch {
-    return false;
-  }
-}
-
 function validateForm(form: CategoryForm): string | null {
   const name = form.name.trim();
   if (name.length < 2) return "Category name must be at least 2 characters.";
@@ -85,7 +80,7 @@ function validateForm(form: CategoryForm): string | null {
     return `Description can be at most ${DESCRIPTION_MAX} characters.`;
   }
   const image = form.image.trim();
-  if (image && !isHttpUrl(image)) return "Image must be a valid http(s) URL.";
+  if (image && !isHttpsImageUrl(image)) return "Image must be a valid https URL.";
   if (image.length > IMAGE_MAX) return "Image URL is too long.";
   return null;
 }
@@ -99,6 +94,8 @@ export function AdminCategoriesManager() {
   const [editing, setEditing] = useState<AdminCategory | null>(null);
   const [form, setForm] = useState<CategoryForm>(EMPTY_FORM);
   const [formError, setFormError] = useState<string | null>(null);
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageError, setImageError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   const [deleteTarget, setDeleteTarget] = useState<AdminCategory | null>(null);
@@ -142,6 +139,7 @@ export function AdminCategoriesManager() {
     setEditing(null);
     setForm(EMPTY_FORM);
     setFormError(null);
+    setImageError(null);
     setEditorOpen(true);
   };
 
@@ -154,6 +152,7 @@ export function AdminCategoriesManager() {
       isActive: category.isActive,
     });
     setFormError(null);
+    setImageError(null);
     setEditorOpen(true);
   };
 
@@ -162,11 +161,37 @@ export function AdminCategoriesManager() {
     setEditorOpen(false);
     setEditing(null);
     setFormError(null);
+    setImageError(null);
+  };
+
+  const handleCategoryImageSelected = async (file: File) => {
+    if (imageUploading || saving) return;
+    setImageError(null);
+    const invalid = validateImageForUpload(file);
+    if (invalid) {
+      setImageError(invalid);
+      return;
+    }
+    setImageUploading(true);
+    const res = await uploadCategoryImage(file);
+    setImageUploading(false);
+    if (!res.ok || !res.data) {
+      setImageError(
+        describeApiError(res, "We couldn't upload this category image. Please try again.")
+      );
+      return;
+    }
+    const uploadedUrl = res.data.url;
+    setForm((current) => ({ ...current, image: uploadedUrl }));
+    if (formError) setFormError(null);
+    toast.success("Category image uploaded.", {
+      description: "Save the category to apply the new cover image.",
+    });
   };
 
   const submitForm = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving) return;
+    if (saving || imageUploading) return;
     const validation = validateForm(form);
     if (validation) {
       setFormError(validation);
@@ -552,27 +577,30 @@ export function AdminCategoriesManager() {
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="admin-category-image" className="text-[13px] font-semibold text-brand-plum">
-                Cover image URL
-              </Label>
-              <Input
-                id="admin-category-image"
-                type="url"
-                inputMode="url"
-                value={form.image}
-                maxLength={IMAGE_MAX}
-                onChange={(event) => {
-                  setForm((current) => ({ ...current, image: event.target.value }));
-                  if (formError) setFormError(null);
-                }}
-                placeholder="https://…"
-                className="h-11 rounded-full border-brand-border bg-brand-cream/50 px-4 text-sm text-brand-plum placeholder:text-brand-muted/70 focus-visible:border-brand-violet focus-visible:bg-brand-surface focus-visible:ring-3 focus-visible:ring-brand-violet/20"
-              />
-              <p className="text-xs leading-relaxed text-brand-muted">
-                Optional. A wide photo that represents the category on cards and banners.
-              </p>
-            </div>
+            <ImageSourcePicker
+              id="admin-category-image"
+              label="Cover image"
+              optional
+              value={form.image}
+              onValueChange={(next) => {
+                setForm((current) => ({ ...current, image: next }));
+                if (imageError) setImageError(null);
+                if (formError) setFormError(null);
+              }}
+              onFileSelected={handleCategoryImageSelected}
+              uploading={imageUploading}
+              disabled={saving}
+              error={imageError}
+              hint="Optional. A wide photo that represents the category on cards and banners. Upload a JPG, PNG or WebP file up to 4 MB, or paste an https image URL."
+              preview="cover"
+              uploadLabel="Upload category image"
+              urlPlaceholder="https://images.example.com/category.jpg"
+              onRemove={() => {
+                setImageError(null);
+                setForm((current) => ({ ...current, image: "" }));
+                if (formError) setFormError(null);
+              }}
+            />
 
             <div className="flex items-center justify-between gap-4 rounded-2xl bg-brand-cream/70 px-4 py-3">
               <div>
@@ -614,7 +642,7 @@ export function AdminCategoriesManager() {
               </Button>
               <Button
                 type="submit"
-                disabled={saving}
+                disabled={saving || imageUploading}
                 className="h-10 rounded-full bg-brand-plum px-4 text-[13px] font-semibold text-brand-cream hover:bg-brand-plum/90"
               >
                 {saving ? (
