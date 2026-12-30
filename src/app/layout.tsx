@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Bricolage_Grotesque, DM_Sans, Geist_Mono } from "next/font/google";
+import { FloatingChatWidget } from "@/components/assistant/floating-chat-widget";
 import { MotionProvider } from "@/components/motion/motion-provider";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -49,6 +50,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <MotionProvider>
           <TooltipProvider>{children}</TooltipProvider>
+          <FloatingChatWidget />
         </MotionProvider>
         {/* Offset below the sticky header so toasts never block the account/search controls. */}
         <Toaster

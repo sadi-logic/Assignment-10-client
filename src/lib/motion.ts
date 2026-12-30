@@ -158,6 +158,12 @@ export const heartPop: Variants = {
   on: { scale: [1, 1.28, 1], rotate: [0, -8, 0], transition: TAP_SPRING },
 };
 
+/** Assistant recommendation cards drop in like freshly hung price tags. */
+export const hangDrop: Variants = {
+  hidden: { opacity: 0, y: -16, rotate: -1.5 },
+  visible: { opacity: 1, y: 0, rotate: 0, transition: tween(0.38) },
+};
+
 /* ------------------------------------------------------------------ */
 /* Navbar / overlays                                                   */
 /* ------------------------------------------------------------------ */
