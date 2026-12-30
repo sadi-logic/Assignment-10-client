@@ -114,13 +114,17 @@ export const auth = betterAuth({
               message: "Your account has been banned and can no longer sign in.",
             });
           }
+          // Sign-up creates the user and its first session inside one
+          // transaction, so a brand-new user is not visible to this direct
+          // lookup yet. Only an existing user flagged `isBanned` is refused;
+          // `user.create.before` forces `isBanned: false` on every new account.
           const user = await db
             .collection("users")
             .findOne(
               { _id: new ObjectId(rawUserId) },
               { projection: { isBanned: 1 } }
             );
-          if (!user || user.isBanned === true) {
+          if (user?.isBanned === true) {
             throw new APIError("FORBIDDEN", {
               message: "Your account has been banned and can no longer sign in.",
             });
