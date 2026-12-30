@@ -29,8 +29,10 @@ export interface SellerApplicationView {
   businessDescription: string;
   /** Masked label ("Uploaded document") for private uploads, or legacy text. */
   nidOrDocument: string;
-  /** True when the application stores a private Cloudinary document reference. */
+  /** True when the application stores a private document reference (`db:doc:` or old `cld:doc:`). */
   documentUploaded: boolean;
+  /** True when the stored reference points at the retired Cloudinary storage. */
+  documentLegacy: boolean;
   status: SellerStatusValue;
   rejectionReason: string;
   reviewedAt: string | null;
@@ -129,14 +131,20 @@ export async function getMyApplicationForUser(
       .next();
     if (!doc) return null;
     const storedDocument = asString(doc.nidOrDocument);
-    const documentUploaded = storedDocument.startsWith("cld:doc:");
+    // Current uploads live in MongoDB (`db:doc:<id>`); `cld:doc:` only marks
+    // references from the retired Cloudinary storage so the UI can explain
+    // that they need to be uploaded again.
+    const documentLegacy = storedDocument.startsWith("cld:doc:");
+    const documentUploaded =
+      storedDocument.startsWith("db:doc:") || documentLegacy;
     return {
       id: String(doc._id),
       businessName: asString(doc.businessName),
       businessDescription: asString(doc.businessDescription),
-      // Never pass the private Cloudinary reference to the client component.
+      // Never pass the private document reference to the client component.
       nidOrDocument: documentUploaded ? "Uploaded document" : storedDocument,
       documentUploaded,
+      documentLegacy,
       status: asSellerStatus(doc.status) ?? "pending",
       rejectionReason: asString(doc.rejectionReason),
       reviewedAt: toIso(doc.reviewedAt),

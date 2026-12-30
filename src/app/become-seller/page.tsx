@@ -321,9 +321,11 @@ export default async function BecomeSellerPage() {
                       <DetailRow
                         label="NID / document"
                         value={
-                          application.documentUploaded
-                            ? "Uploaded document (private)"
-                            : application.nidOrDocument
+                          application.documentLegacy
+                            ? "Uploaded to the old storage (can't be opened)"
+                            : application.documentUploaded
+                              ? "Uploaded document (private)"
+                              : application.nidOrDocument
                         }
                       />
                       <DetailRow
@@ -398,7 +400,11 @@ export default async function BecomeSellerPage() {
                       <BecomeSellerForm
                         key={`${user.id}-reapply`}
                         mode="reapply"
-                        hasExistingDocument={application?.documentUploaded === true}
+                        hasExistingDocument={
+                          application?.documentUploaded === true &&
+                          application?.documentLegacy !== true
+                        }
+                        legacyDocument={application?.documentLegacy === true}
                         defaultValues={{
                           businessName: application?.businessName || user.businessName,
                           businessDescription:
@@ -426,7 +432,11 @@ export default async function BecomeSellerPage() {
                     <BecomeSellerForm
                       key={`${user.id}-apply`}
                       mode="apply"
-                      hasExistingDocument={application?.documentUploaded === true}
+                      hasExistingDocument={
+                        application?.documentUploaded === true &&
+                        application?.documentLegacy !== true
+                      }
+                      legacyDocument={application?.documentLegacy === true}
                       defaultValues={{
                         businessName: user.businessName,
                         businessDescription: user.businessDescription,

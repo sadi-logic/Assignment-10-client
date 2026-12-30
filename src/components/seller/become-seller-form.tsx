@@ -49,18 +49,22 @@ export interface BecomeSellerFormProps {
   defaultValues?: Partial<ApplicationValues>;
   /** True when a private document is already attached to the application. */
   hasExistingDocument?: boolean;
+  /** True when the attached document is an old Cloudinary reference that can't be opened. */
+  legacyDocument?: boolean;
 }
 
 /**
  * Seller application form. Shown to buyers applying for the first time,
  * newly registered sellers completing their shop profile, and rejected
- * sellers resubmitting with updated details. Identity documents are uploaded
- * directly to private Cloudinary storage (never pasted as public links).
+ * sellers resubmitting with updated details. Identity documents are stored
+ * privately in Bechedaw's database through the Express API (never on imgbb
+ * or any other public host).
  */
 export function BecomeSellerForm({
   mode,
   defaultValues,
   hasExistingDocument = false,
+  legacyDocument = false,
 }: BecomeSellerFormProps) {
   const router = useRouter();
   const { refetch } = useSession();
@@ -84,7 +88,7 @@ export function BecomeSellerForm({
     mode: "onTouched",
   });
 
-  const hasDocument = Boolean(documentRef) || hasExistingDocument;
+  const hasDocument = Boolean(documentRef) || (hasExistingDocument && !legacyDocument);
 
   const handleDocumentSelected = async (file: File | undefined) => {
     if (!file) return;
@@ -113,7 +117,8 @@ export function BecomeSellerForm({
     setDocumentRef(res.data.reference);
     setDocumentName(file.name);
     toast.success("Document uploaded securely.", {
-      description: "It stays private and is only visible to admins reviewing your application.",
+      description:
+        "It is stored privately in Bechedaw's database and only visible to admins reviewing your application.",
     });
   };
 
@@ -268,17 +273,27 @@ export function BecomeSellerForm({
                       ? "New document uploaded"
                       : hasExistingDocument
                         ? "Document already on file"
-                        : "No document uploaded yet"}
+                        : legacyDocument
+                          ? "Upload your document again"
+                          : "No document uploaded yet"}
                 </p>
                 <p
                   id="seller-document-hint"
-                  className="mt-0.5 break-words text-xs leading-relaxed text-brand-muted"
+                  role={legacyDocument && !documentRef ? "status" : undefined}
+                  className={cn(
+                    "mt-0.5 break-words text-xs leading-relaxed",
+                    legacyDocument && !documentRef
+                      ? "font-medium text-[#93370d]"
+                      : "text-brand-muted"
+                  )}
                 >
                   {documentRef
-                    ? `${documentName || "Selected file"} — stored privately and only visible to admins reviewing your application.`
+                    ? `${documentName || "Selected file"} — stored privately in Bechedaw's database and only visible to admins reviewing your application.`
                     : hasExistingDocument
                       ? "Leave it as is, or upload a new JPG, PNG or WebP file to replace it."
-                      : "Upload a clear photo or scan of your NID or business document (JPG, PNG or WebP, up to 4 MB). It stays private and is only visible to admins reviewing your application."}
+                      : legacyDocument
+                        ? "Your previous document was uploaded to the old Cloudinary storage and can no longer be opened. Upload your document again (JPG, PNG or WebP, up to 4 MB). It is stored privately in Bechedaw's database and only visible to admins reviewing your application."
+                        : "Upload a clear photo or scan of your NID or business document (JPG, PNG or WebP, up to 4 MB). It is stored privately in Bechedaw's database, never on a public image host, and is only visible to admins reviewing your application."}
                 </p>
               </div>
             </div>

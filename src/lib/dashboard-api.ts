@@ -131,18 +131,23 @@ export interface UploadedImage {
   format: string;
 }
 
-/** Opaque reference to a private Cloudinary document (`cld:doc:...`). */
+/** Opaque reference to a private MongoDB document (`db:doc:<ObjectId>`). */
 export interface UploadedDocument {
   reference: string;
   format: string;
   bytes: number;
 }
 
-export interface SignedSellerDocument {
-  url: string;
-  format: string;
-  expiresAt: string;
+/** Authenticated binary download of a seller's private verification document. */
+export interface SellerDocumentFile {
+  blob: Blob;
+  mimeType: string;
+  filename: string;
 }
+
+/** Shown when an application still points at the retired Cloudinary storage. */
+export const LEGACY_DOCUMENT_MESSAGE =
+  "This document was uploaded to the old Cloudinary storage and can no longer be opened. Ask the seller to upload their document again from the seller application.";
 
 /**
  * Client-side pre-check for the file pickers. Returns a readable error or
@@ -180,23 +185,12 @@ function normalizeUploadedImage(raw: unknown): UploadedImage | null {
 function normalizeUploadedDocument(raw: unknown): UploadedDocument | null {
   if (!isRecord(raw)) return null;
   const reference = str(raw.reference);
-  if (!reference.startsWith("cld:doc:")) return null;
+  if (!/^db:doc:[0-9a-fA-F]{24}$/.test(reference)) return null;
   const rawBytes = Number(raw.bytes);
   return {
     reference,
     format: str(raw.format),
     bytes: Number.isFinite(rawBytes) && rawBytes > 0 ? Math.round(rawBytes) : 0,
-  };
-}
-
-function normalizeSignedDocument(raw: unknown): SignedSellerDocument | null {
-  if (!isRecord(raw)) return null;
-  const url = str(raw.url);
-  if (!/^https?:\/\//i.test(url)) return null;
-  return {
-    url,
-    format: str(raw.format),
-    expiresAt: str(raw.expiresAt),
   };
 }
 
@@ -293,24 +287,107 @@ export function uploadSellerDocument(file: File): Promise<ApiResult<UploadedDocu
   );
 }
 
-/** Admin-only: short-lived signed link to a seller's uploaded document. */
+const DOCUMENT_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+/**
+ * Admin-only: downloads a seller's private NID / business document from the
+ * API as raw bytes (the endpoint is not JSON). Old Cloudinary references come
+ * back as a 410 with a readable message in `message`.
+ */
 export async function fetchSellerDocument(
   sellerId: string
-): Promise<ApiResult<SignedSellerDocument>> {
-  const res = await authFetch<{ document?: unknown }>(
-    `/admin/sellers/${encodeURIComponent(sellerId)}/document`
-  );
-  const document = res.ok ? normalizeSignedDocument(res.data?.document) : null;
-  if (res.ok && !document) {
+): Promise<ApiResult<SellerDocumentFile>> {
+  const token = await getAuthToken();
+  if (!token) {
     return {
       ok: false,
-      status: res.status,
+      status: 401,
       data: null,
-      message: res.message || "The document link came back in an unexpected format.",
-      errors: res.errors,
+      message: "Your session has expired. Please log in again.",
+      errors: [],
     };
   }
-  return { ...res, ok: res.ok && document !== null, data: document };
+
+  try {
+    const response = await fetch(
+      `${API_URL}/admin/sellers/${encodeURIComponent(sellerId)}/document`,
+      {
+        headers: {
+          Accept: "image/jpeg,image/png,image/webp,application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        cache: "no-store",
+      }
+    );
+
+    if (!response.ok) {
+      let body: unknown = null;
+      try {
+        body = await response.json();
+      } catch {
+        body = null;
+      }
+      const root = isRecord(body) ? body : {};
+      return {
+        ok: false,
+        status: response.status,
+        data: null,
+        message: str(root.message),
+        errors: Array.isArray(root.errors)
+          ? root.errors
+              .filter(isRecord)
+              .map((issue) => ({ path: str(issue.path), message: str(issue.message) }))
+              .filter((issue) => issue.message)
+          : [],
+      };
+    }
+
+    const blob = await response.blob();
+    if (blob.size === 0) {
+      return {
+        ok: false,
+        status: response.status,
+        data: null,
+        message: "The document came back empty. Ask the seller to upload it again.",
+        errors: [],
+      };
+    }
+    const headerType = (response.headers.get("Content-Type") ?? "")
+      .split(";")[0]
+      .trim()
+      .toLowerCase();
+    const mimeType = (blob.type || headerType).toLowerCase();
+    if (!DOCUMENT_MIME_TYPES.includes(mimeType)) {
+      return {
+        ok: false,
+        status: response.status,
+        data: null,
+        message: "The document came back in an unexpected format.",
+        errors: [],
+      };
+    }
+    const disposition = response.headers.get("Content-Disposition") ?? "";
+    const filename = /filename="?([^";]+)"?/i.exec(disposition)?.[1]?.trim();
+    return {
+      ok: true,
+      status: response.status,
+      data: {
+        blob,
+        mimeType,
+        filename: filename || `seller-document.${mimeType.split("/")[1] ?? "jpg"}`,
+      },
+      message: "",
+      errors: [],
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      data: null,
+      message: "We couldn't reach the server. Check your connection and try again.",
+      errors: [],
+    };
+  }
 }
 
 /* ------------------------------------------------------------------ */
@@ -483,6 +560,8 @@ export interface AdminApplication {
   nidOrDocument: string;
   /** True when the applicant uploaded a private document file. */
   documentUploaded: boolean;
+  /** True when the uploaded file still points at the retired Cloudinary storage. */
+  documentLegacy: boolean;
   status: ApplicationStatus;
   rejectionReason: string;
   reviewedAt: string | null;
@@ -522,6 +601,7 @@ function normalizeApplication(raw: unknown): AdminApplication | null {
     businessDescription: str(raw.businessDescription),
     nidOrDocument: str(raw.nidOrDocument),
     documentUploaded: raw.documentUploaded === true,
+    documentLegacy: raw.documentLegacy === true,
     status,
     rejectionReason: str(raw.rejectionReason),
     reviewedAt: str(raw.reviewedAt) || null,
