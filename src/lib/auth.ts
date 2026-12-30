@@ -1,3 +1,4 @@
+import { ObjectId } from "mongodb";
 import { betterAuth } from "better-auth";
 import { mongodbAdapter } from "better-auth/adapters/mongodb";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -99,6 +100,31 @@ export const auth = betterAuth({
               isBanned: false,
             },
           };
+        },
+      },
+    },
+    session: {
+      create: {
+        before: async (session) => {
+          // Banned members must never receive a new session (email/password
+          // login, OAuth or any other sign-in path that creates a session).
+          const rawUserId = (session as Record<string, unknown>).userId;
+          if (typeof rawUserId !== "string" || !ObjectId.isValid(rawUserId)) {
+            throw new APIError("FORBIDDEN", {
+              message: "Your account has been banned and can no longer sign in.",
+            });
+          }
+          const user = await db
+            .collection("users")
+            .findOne(
+              { _id: new ObjectId(rawUserId) },
+              { projection: { isBanned: 1 } }
+            );
+          if (!user || user.isBanned === true) {
+            throw new APIError("FORBIDDEN", {
+              message: "Your account has been banned and can no longer sign in.",
+            });
+          }
         },
       },
     },
