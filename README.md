@@ -9,8 +9,8 @@ users, sellers, listings, categories, orders, transactions and reviews - all wit
 charts backed by MongoDB aggregation pipelines.
 
 - **Repository:** <https://github.com/sadi-logic/Assignment-10-client>
-- **Live site URL:** _to be added after the Vercel deployment_ (see [Deploying to Vercel](#deploying-to-vercel); locally `http://localhost:3000`)
-- **API repository:** <https://github.com/sadi-logic/Assignment-10-server> (local API: `http://localhost:5000/api`)
+- **Live site URL:** <https://bechedaw-neon.vercel.app> (see [Deploying to Vercel](#deploying-to-vercel); locally `http://localhost:3000`)
+- **API repository:** <https://github.com/sadi-logic/Assignment-10-server> (live API: <https://bechedaw-server-flax.vercel.app/api>; local API: `http://localhost:5000/api`)
 
 This app owns authentication (BetterAuth) and renders every page with Server
 Components, hydrating only the interactive islands. The Express/MongoDB API lives in
@@ -305,8 +305,7 @@ through `src/lib/api-server.ts` using `NEXT_PUBLIC_API_URL`.
 4. Deploy this app and open the live URL. In Stripe, point the webhook at
    `https://<your-server>.vercel.app/api/payments/webhook`.
 5. Seed the database once with `npm run seed` in the server folder (client and API
-   reachable at their deployed URLs), then update the live URL placeholders at the
-   top of both READMEs.
+   reachable at their deployed URLs).
 
 ## npm packages
 
