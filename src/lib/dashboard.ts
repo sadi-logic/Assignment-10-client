@@ -69,27 +69,57 @@ export function dashboardHome(role?: string | null): string {
 
 /** Current BetterAuth session user (server-side), or `null` when signed out. */
 export async function getSessionUser(): Promise<SessionUser | null> {
+  const requestHeaders = await headers();
+  const sessionCookiePresent = (requestHeaders.get("cookie") ?? "")
+    .split(";")
+    .some((cookie) => {
+      const name = cookie.slice(0, cookie.indexOf("=")).trim();
+      return (
+        name === "__Secure-better-auth.session_token" ||
+        name === "better-auth.session_token"
+      );
+    });
+
+  let session: Awaited<ReturnType<typeof auth.api.getSession>>;
   try {
-    const session = await auth.api.getSession({ headers: await headers() });
-    if (!session?.user) return null;
-    const raw = session.user as unknown as Record<string, unknown>;
-    return {
-      id: String(raw.id ?? ""),
-      name: asString(raw.name),
-      email: asString(raw.email),
-      image: asString(raw.image) || null,
-      role: asRole(raw.role),
-      sellerStatus: asSellerStatus(raw.sellerStatus),
-      businessName: asString(raw.businessName),
-      businessDescription: asString(raw.businessDescription),
-      phone: asString(raw.phone),
-      address: asString(raw.address),
-      profileImage: asString(raw.profileImage),
-      createdAt: toIso(raw.createdAt),
-    };
-  } catch {
+    session = await auth.api.getSession({ headers: requestHeaders });
+  } catch (error) {
+    console.error("[auth] session validation failed", {
+      sessionCookiePresent,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      errorCode:
+        error &&
+        typeof error === "object" &&
+        "code" in error &&
+        typeof error.code === "string"
+          ? error.code
+          : undefined,
+    });
+    throw new Error("Unable to validate the current session.");
+  }
+
+  if (!session?.user) {
+    if (sessionCookiePresent) {
+      console.warn("[auth] session cookie received but no valid session was found");
+    }
     return null;
   }
+
+  const raw = session.user as unknown as Record<string, unknown>;
+  return {
+    id: String(raw.id ?? ""),
+    name: asString(raw.name),
+    email: asString(raw.email),
+    image: asString(raw.image) || null,
+    role: asRole(raw.role),
+    sellerStatus: asSellerStatus(raw.sellerStatus),
+    businessName: asString(raw.businessName),
+    businessDescription: asString(raw.businessDescription),
+    phone: asString(raw.phone),
+    address: asString(raw.address),
+    profileImage: asString(raw.profileImage),
+    createdAt: toIso(raw.createdAt),
+  };
 }
 
 /** Sends guests to `/login?next=…` and returns the signed-in user otherwise. */

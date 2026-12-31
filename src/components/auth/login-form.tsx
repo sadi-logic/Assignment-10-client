@@ -2,17 +2,15 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { ArrowRight, Eye, EyeOff, LoaderCircle, LogIn, TriangleAlert } from "lucide-react";
-import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { safeNextPath } from "@/lib/auth-redirect";
-import { signIn } from "@/lib/auth-client";
+import { authClient, signIn } from "@/lib/auth-client";
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -48,7 +46,6 @@ const fieldClass =
   "h-12 rounded-2xl border-brand-border bg-brand-cream/50 px-4 text-[15px] text-brand-plum placeholder:text-brand-muted/70 focus-visible:border-brand-violet focus-visible:bg-brand-surface focus-visible:ring-3 focus-visible:ring-brand-violet/20 aria-invalid:border-destructive/70";
 
 export function LoginForm({ next }: LoginFormProps) {
-  const router = useRouter();
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
 
@@ -69,7 +66,7 @@ export function LoginForm({ next }: LoginFormProps) {
   const onSubmit = async (values: LoginValues) => {
     setFormError(null);
     try {
-      const { data, error } = await signIn.email({
+      const { error } = await signIn.email({
         email: values.email.trim().toLowerCase(),
         password: values.password,
       });
@@ -79,10 +76,19 @@ export function LoginForm({ next }: LoginFormProps) {
         return;
       }
 
-      const firstName = data?.user?.name?.trim().split(/\s+/)[0];
-      toast.success(firstName ? `Welcome back, ${firstName}!` : "Welcome back!");
-      router.push(destination);
-      router.refresh();
+      const { data: session, error: sessionError } = await authClient.getSession();
+      if (sessionError || !session?.user) {
+        console.error("[auth] sign-in succeeded but session verification failed", {
+          sessionRequestFailed: Boolean(sessionError),
+          sessionReturned: Boolean(session?.user),
+        });
+        setFormError(
+          "Your login was accepted, but we couldn't confirm your session. Please try again."
+        );
+        return;
+      }
+
+      window.location.assign(destination);
     } catch {
       setFormError("We couldn't reach the server. Check your connection and try again.");
     }
