@@ -113,17 +113,18 @@ function statusCopy(order: MarketplaceOrder): string {
 }
 
 /**
- * Buyer order history: status tabs with live counts, pagination, unpaid-order
- * cancellation and resume-checkout for pending orders. All data is loaded from
- * `/api/orders` - no placeholder rows.
+ * Order history for the signed-in buyer: status tabs with live counts,
+ * pagination, unpaid-order cancellation and resume-checkout for pending orders.
+ * Sellers use the same experience under their workspace (`variant="seller"`).
+ * All data is loaded from `/api/orders` - no placeholder rows.
  */
 export function BuyerOrdersManager({
   variant = "orders",
 }: {
-  variant?: "orders" | "purchases";
+  variant?: "orders" | "seller";
 } = {}) {
-  const isPurchases = variant === "purchases";
-  const basePath = isPurchases ? "/dashboard/seller/purchases" : "/dashboard/user/orders";
+  const isSeller = variant === "seller";
+  const basePath = isSeller ? "/dashboard/seller/orders" : "/dashboard/user/orders";
   const [status, setStatus] = useState<OrderStatusFilter>("all");
   const [page, setPage] = useState(1);
   const [reloadToken, setReloadToken] = useState(0);
@@ -271,12 +272,12 @@ export function BuyerOrdersManager({
         eyebrow={
           <>
             <ShoppingBag className="size-3.5" aria-hidden />
-            {isPurchases ? "Seller workspace" : "Buyer dashboard"}
+            {isSeller ? "Seller workspace" : "Buyer dashboard"}
           </>
         }
-        title={isPurchases ? "My purchases" : "My orders"}
+        title="My orders"
         description={
-          isPurchases
+          isSeller
             ? "Items you bought from other sellers while running your shop — delivery updates, receipts and verified reviews in one place."
             : "Track every purchase from secure payment to delivery — receipts, seller handover notes and delivery progress in one place."
         }
@@ -358,9 +359,9 @@ export function BuyerOrdersManager({
         status === "all" ? (
           <DashboardStatePanel
             icon={ShoppingBag}
-            title={isPurchases ? "No purchases yet" : "No orders yet"}
+            title="No orders yet"
             text={
-              isPurchases
+              isSeller
                 ? "When you buy something from another seller, it will show up here with payment status, handover notes and delivery progress."
                 : "When you buy something on Bechedaw, it will show up here — payment status, seller handover notes and delivery progress all in one place."
             }

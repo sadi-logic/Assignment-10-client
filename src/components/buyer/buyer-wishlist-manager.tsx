@@ -18,7 +18,12 @@ interface WishlistState {
 }
 
 /** Persisted wishlist (`/api/wishlist`) with live heart syncing. */
-export function BuyerWishlistManager() {
+export function BuyerWishlistManager({
+  variant = "buyer",
+}: {
+  variant?: "buyer" | "seller";
+} = {}) {
+  const isSeller = variant === "seller";
   const [reloadToken, setReloadToken] = useState(0);
   const [state, setState] = useState<WishlistState | null>(null);
   const wishlist = useWishlist();
@@ -52,7 +57,7 @@ export function BuyerWishlistManager() {
         eyebrow={
           <>
             <Heart className="size-3.5" aria-hidden />
-            Buyer dashboard
+            {isSeller ? "Seller workspace" : "Buyer dashboard"}
           </>
         }
         title="My wishlist"

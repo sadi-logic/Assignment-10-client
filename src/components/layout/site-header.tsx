@@ -108,7 +108,8 @@ function buildAccountLinks(role: string): AccountLink[] {
   if (role === "seller") {
     links.push({ href: "/dashboard/seller/listings", label: "My Listings", icon: Package });
     links.push({ href: "/dashboard/seller/sales", label: "My Sales", icon: ShoppingBag });
-    links.push({ href: "/dashboard/seller/purchases", label: "My Purchases", icon: Receipt });
+    links.push({ href: "/dashboard/seller/orders", label: "My Orders", icon: Receipt });
+    links.push({ href: "/dashboard/seller/wishlist", label: "Wishlist", icon: Heart });
     links.push({ href: "/dashboard/seller/reviews", label: "Reviews", icon: Star });
     links.push({ href: "/dashboard/seller/payments", label: "Payments", icon: Wallet });
   } else if (role === "admin") {

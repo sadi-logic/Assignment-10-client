@@ -82,6 +82,8 @@ function paymentLine(order: MarketplaceOrder): string {
 export function CheckoutSuccess({ sessionId }: { sessionId: string }) {
   const { data: session, isPending } = useSession();
   const userId = session?.user?.id ?? "";
+  const role = String(session?.user?.role ?? "").toLowerCase();
+  const ordersHref = role === "seller" ? "/dashboard/seller/orders" : "/dashboard/user/orders";
   const sessionIdValid = SESSION_ID_RE.test(sessionId);
   const [attempt, setAttempt] = useState(0);
   const [result, setResult] = useState<ConfirmResult | null>(null);
@@ -247,7 +249,7 @@ export function CheckoutSuccess({ sessionId }: { sessionId: string }) {
           </p>
           <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
             <Button asChild className={PRIMARY}>
-              <Link href="/dashboard/user/orders">
+              <Link href={ordersHref}>
                 View my orders
                 <ArrowRight className="size-4" aria-hidden />
               </Link>
@@ -290,7 +292,7 @@ export function CheckoutSuccess({ sessionId }: { sessionId: string }) {
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
           <Button asChild className={PRIMARY}>
-            <Link href="/dashboard/user/orders">
+            <Link href={ordersHref}>
               Track this order
               <ArrowRight
                 className="size-4 transition-transform duration-300 group-hover:translate-x-0.5"
@@ -329,7 +331,7 @@ export function CheckoutSuccess({ sessionId }: { sessionId: string }) {
 
         <div className="mt-7 flex flex-wrap items-center justify-center gap-2.5">
           <Button asChild className={PRIMARY}>
-            <Link href="/dashboard/user/orders">
+            <Link href={ordersHref}>
               View my orders
               <ArrowRight
                 className="size-4 transition-transform duration-300 group-hover:translate-x-0.5"
@@ -379,13 +381,13 @@ export function CheckoutSuccess({ sessionId }: { sessionId: string }) {
             </Button>
           ) : null}
           <Button asChild variant="outline" className={OUTLINE}>
-            <Link href="/dashboard/user/orders">View my orders</Link>
+            <Link href={ordersHref}>View my orders</Link>
           </Button>
         </div>
         <p className="mt-4 text-center text-xs leading-relaxed text-brand-muted">
           Changed your mind? You can cancel an unpaid order from{" "}
           <Link
-            href="/dashboard/user/orders"
+            href={ordersHref}
             className="font-semibold text-brand-violet underline-offset-4 hover:underline"
           >
             My orders
@@ -435,7 +437,7 @@ export function CheckoutSuccess({ sessionId }: { sessionId: string }) {
           </Button>
         ) : null}
         <Button asChild variant="outline" className={OUTLINE}>
-          <Link href="/dashboard/user/orders">View my orders</Link>
+          <Link href={ordersHref}>View my orders</Link>
         </Button>
         <Button asChild variant="outline" className={OUTLINE}>
           <Link href="/listings">Browse listings</Link>

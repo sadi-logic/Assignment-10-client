@@ -4,6 +4,7 @@ import { ArrowRight, HelpCircle, Receipt, ShieldCheck, Undo2 } from "lucide-reac
 import { SiteFooter } from "@/components/layout/site-footer";
 import { SiteHeader } from "@/components/layout/site-header";
 import { Button } from "@/components/ui/button";
+import { getSessionUser } from "@/lib/dashboard";
 
 export const metadata: Metadata = {
   title: "Checkout cancelled",
@@ -26,6 +27,15 @@ export default async function CheckoutCancelPage({ searchParams }: CheckoutCance
     typeof rawListing === "string" && /^[0-9a-fA-F]{24}$/.test(rawListing.trim())
       ? rawListing.trim()
       : "";
+
+  // Sellers manage the orders they placed from their own workspace.
+  let ordersHref = "/dashboard/user/orders";
+  try {
+    const user = await getSessionUser();
+    if (user?.role === "seller") ordersHref = "/dashboard/seller/orders";
+  } catch {
+    // Keep the public cancel page working even if session lookup fails.
+  }
 
   return (
     <>
@@ -79,7 +89,7 @@ export default async function CheckoutCancelPage({ searchParams }: CheckoutCance
                   </Button>
                 )}
                 <Button asChild variant="outline" className={OUTLINE}>
-                  <Link href="/dashboard/user/orders">
+                  <Link href={ordersHref}>
                     <Receipt className="size-4" aria-hidden />
                     View my orders
                   </Link>
@@ -92,7 +102,7 @@ export default async function CheckoutCancelPage({ searchParams }: CheckoutCance
                   <span>
                     Nothing was charged. An unpaid order stays in{" "}
                     <Link
-                      href="/dashboard/user/orders"
+                      href={ordersHref}
                       className="font-semibold text-brand-violet underline-offset-4 hover:underline"
                     >
                       My orders

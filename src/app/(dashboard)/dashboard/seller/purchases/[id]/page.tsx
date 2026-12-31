@@ -1,26 +1,13 @@
-import type { Metadata } from "next";
-import { DashboardShell } from "@/components/dashboard/dashboard-shell";
-import { OrderDetail } from "@/components/orders/order-detail";
-import { requireRole } from "@/lib/dashboard";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Purchase Details" };
-
-interface PurchaseDetailPageProps {
+interface LegacyPurchaseDetailPageProps {
   params: Promise<{ id: string }>;
 }
 
-export default async function SellerPurchaseDetailPage({ params }: PurchaseDetailPageProps) {
-  const user = await requireRole("seller", "/dashboard/seller/purchases");
+/** Legacy route kept for bookmarks and shared links. */
+export default async function SellerPurchaseDetailRedirectPage({
+  params,
+}: LegacyPurchaseDetailPageProps) {
   const { id } = await params;
-
-  return (
-    <DashboardShell role="seller" user={user}>
-      <OrderDetail
-        orderId={id}
-        backHref="/dashboard/seller/purchases"
-        backLabel="Back to my purchases"
-        eyebrow="Seller workspace"
-      />
-    </DashboardShell>
-  );
+  redirect(`/dashboard/seller/orders/${encodeURIComponent(id)}`);
 }

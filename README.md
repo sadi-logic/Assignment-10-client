@@ -4,7 +4,7 @@ Next.js 16 (App Router) front end for **Bechedaw.com**, a community buy-and-sell
 marketplace in Bangladesh. Visitors browse admin-approved listings, ask the
 Gemini-powered shopping assistant for live picks, and pay through Stripe Checkout.
 Signed-in members get role-based dashboards: buyers track orders, wishlist items,
-reviews and payments; sellers manage listings, sales and purchases; admins moderate
+reviews and payments; sellers manage listings, sales, their own orders and wishlist; admins moderate
 users, sellers, listings, categories, orders, transactions and reviews - all with
 charts backed by MongoDB aggregation pipelines.
 
@@ -77,7 +77,7 @@ tested end to end with these accounts.
 | Role | Email | Password | Where they land after login |
 | --- | --- | --- | --- |
 | Buyer | `buyer@bechedaw.test` | `BechedawBuyer1` | `/dashboard/user` (orders, wishlist, reviews, payments, become a seller, profile) |
-| Seller | `seller@bechedaw.test` | `BechedawSeller1` | `/dashboard/seller` (listings, My Sales, My Purchases, reviews, payments, profile) |
+| Seller | `seller@bechedaw.test` | `BechedawSeller1` | `/dashboard/seller` (listings, My Sales, My Orders, Wishlist, reviews, payments, profile) |
 | Admin | `onik96ahmed@gmail.com` | `BechedawAdmin2026` | `/dashboard/admin` (users, sellers, listings, categories, orders, transactions, reviews, profile) |
 
 The admin test account is created from `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`
@@ -182,10 +182,13 @@ links to the signed-in user's dashboard. Wrong-role visits to a dashboard are se
   uploads). Edits re-enter moderation.
 - **My Sales** (`/dashboard/seller/sales`): paid orders queue with status tabs; mark
   orders shipped (optional handover note) and delivered, with buyer/shipping details.
-  The legacy `/dashboard/seller/orders` route redirects here.
-- **My Purchases** (`/dashboard/seller/purchases`): the full buyer order experience
-  (list, detail at `/dashboard/seller/purchases/[id]`, deliver, review, receipt) for
-  sellers who buy from other shops; own listings cannot be bought.
+- **My Orders** (`/dashboard/seller/orders`): the full buyer order experience
+  (list, detail at `/dashboard/seller/orders/[id]`, deliver, review, receipt) for
+  sellers who buy from other shops; own listings cannot be bought. Works for pending,
+  rejected and approved sellers alike. The legacy `/dashboard/seller/purchases` and
+  `/dashboard/seller/purchases/[id]` routes redirect here.
+- **Wishlist** (`/dashboard/seller/wishlist`): saved listings synced with
+  `GET/POST/DELETE /api/wishlist`, available to sellers at any approval status.
 - **Reviews** (`/dashboard/seller/reviews`): reviews left for the shop with average
   rating and rating breakdown.
 - **Payments** (`/dashboard/seller/payments`): sales payment history plus summary
@@ -277,10 +280,10 @@ links to the signed-in user's dashboard. Wrong-role visits to a dashboard are se
 | Checkout | `/checkout/success`, `/checkout/cancel` |
 | Auth | `/login`, `/register`, `/api/auth/[...all]` (BetterAuth handler, including `/api/auth/jwks`) |
 | Buyer | `/dashboard` (redirects to role home), `/dashboard/user`, `/dashboard/user/orders`, `/dashboard/user/orders/[id]`, `/dashboard/user/wishlist`, `/dashboard/user/reviews`, `/dashboard/user/payments` |
-| Seller | `/dashboard/seller`, `/dashboard/seller/listings`, `/dashboard/seller/listings/new`, `/dashboard/seller/listings/[id]/edit`, `/dashboard/seller/sales`, `/dashboard/seller/purchases`, `/dashboard/seller/purchases/[id]`, `/dashboard/seller/reviews`, `/dashboard/seller/payments` |
+| Seller | `/dashboard/seller`, `/dashboard/seller/listings`, `/dashboard/seller/listings/new`, `/dashboard/seller/listings/[id]/edit`, `/dashboard/seller/sales`, `/dashboard/seller/orders`, `/dashboard/seller/orders/[id]`, `/dashboard/seller/wishlist`, `/dashboard/seller/reviews`, `/dashboard/seller/payments` |
 | Admin | `/dashboard/admin`, `/dashboard/admin/users`, `/dashboard/admin/sellers`, `/dashboard/admin/listings`, `/dashboard/admin/categories`, `/dashboard/admin/orders`, `/dashboard/admin/transactions`, `/dashboard/admin/reviews` |
 | Shared | `/dashboard/profile` |
-| Legacy redirects | `/dashboard/seller/orders` -> `/dashboard/seller/sales`; `/dashboard/user/become-seller` -> `/become-seller`; `/dashboard/user/profile` and `/dashboard/seller/profile` -> `/dashboard/profile`; `/dashboard/seller/listings/create` -> `/dashboard/seller/listings/new` |
+| Legacy redirects | `/dashboard/seller/purchases` -> `/dashboard/seller/orders`; `/dashboard/seller/purchases/[id]` -> `/dashboard/seller/orders/[id]`; `/dashboard/user/become-seller` -> `/become-seller`; `/dashboard/user/profile` and `/dashboard/seller/profile` -> `/dashboard/profile`; `/dashboard/seller/listings/create` -> `/dashboard/seller/listings/new` |
 
 Dashboard pages are Server Components that call `requireRole(...)` / `requireUser(...)`
 from `src/lib/dashboard.ts` and redirect guests to `/login?next=...` and wrong-role
