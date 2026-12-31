@@ -5,6 +5,7 @@ import { ShieldCheck, ShoppingBag, Sparkles, Store } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { RegisterForm } from "@/components/auth/register-form";
 import { auth } from "@/lib/auth";
+import { connectToDatabase } from "@/lib/mongodb";
 import { safeNextPath } from "@/lib/auth-redirect";
 
 export const metadata: Metadata = {
@@ -47,6 +48,7 @@ export default async function RegisterPage({ searchParams }: RegisterPageProps) 
 
   let session: Awaited<ReturnType<typeof auth.api.getSession>> = null;
   try {
+    await connectToDatabase();
     session = await auth.api.getSession({ headers: await headers() });
   } catch {
     session = null;

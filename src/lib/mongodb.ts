@@ -19,4 +19,18 @@ if (process.env.NODE_ENV !== "production") {
  */
 export const db: Db = client.db();
 
+/**
+ * Make sure the shared MongoClient has a live topology before touching the
+ * database. The driver closes the topology when the first connection attempt
+ * fails, and its automatic connect logic then skips reconnecting because a
+ * (closed) topology already exists — every later query on that instance would
+ * fail with MongoTopologyClosedError ("Topology is closed"). Calling
+ * `client.connect()` explicitly is a no-op when already connected and opens a
+ * fresh topology after a failure, so a transient outage no longer poisons the
+ * serverless instance.
+ */
+export async function connectToDatabase(): Promise<void> {
+  await client.connect();
+}
+
 export { client };

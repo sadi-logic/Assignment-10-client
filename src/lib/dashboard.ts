@@ -3,7 +3,7 @@ import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { ObjectId } from "mongodb";
 import { auth } from "./auth";
-import { db } from "./mongodb";
+import { connectToDatabase, db } from "./mongodb";
 
 export type DashboardRole = "admin" | "seller" | "user";
 export type SellerStatusValue = "pending" | "approved" | "rejected";
@@ -82,6 +82,7 @@ export async function getSessionUser(): Promise<SessionUser | null> {
 
   let session: Awaited<ReturnType<typeof auth.api.getSession>>;
   try {
+    await connectToDatabase();
     session = await auth.api.getSession({ headers: requestHeaders });
   } catch (error) {
     console.error("[auth] session validation failed", {
@@ -153,6 +154,7 @@ export async function getMyApplicationForUser(
 ): Promise<SellerApplicationView | null> {
   if (!ObjectId.isValid(userId)) return null;
   try {
+    await connectToDatabase();
     const doc = await db
       .collection("sellerApplications")
       .find({ userId: new ObjectId(userId) })

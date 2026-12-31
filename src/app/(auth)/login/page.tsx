@@ -5,6 +5,7 @@ import { BadgeCheck, HeartHandshake, ShieldCheck } from "lucide-react";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { LoginForm } from "@/components/auth/login-form";
 import { auth } from "@/lib/auth";
+import { connectToDatabase } from "@/lib/mongodb";
 import { safeNextPath } from "@/lib/auth-redirect";
 
 export const metadata: Metadata = {
@@ -42,6 +43,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
   let session: Awaited<ReturnType<typeof auth.api.getSession>> = null;
   try {
+    await connectToDatabase();
     session = await auth.api.getSession({ headers: await headers() });
   } catch {
     session = null;
