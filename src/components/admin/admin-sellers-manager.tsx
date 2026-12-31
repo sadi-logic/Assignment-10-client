@@ -617,14 +617,18 @@ export function AdminSellersManager({
                             : `Account created ${formatDateOrFallback(seller.createdAt, "recently")}`}
                         </span>
                         {reviewedBy && application?.reviewedAt ? (
-                          <span className="inline-flex items-center gap-1.5">
-                            <BadgeCheck className="size-3.5 text-brand-violet" aria-hidden />
-                            {isRejected ? "Rejected" : "Approved"} by{" "}
-                            <span className="font-medium text-brand-plum">
-                              {reviewedBy.name || reviewedBy.email}
+                          <span className="flex min-w-0 max-w-full items-start gap-1.5">
+                            <BadgeCheck className="mt-0.5 size-3.5 shrink-0 text-brand-violet" aria-hidden />
+                            <span className="min-w-0 break-words">
+                              {isRejected ? "Rejected" : "Approved"} by{" "}
+                              <span className="font-medium text-brand-plum">
+                                {reviewedBy.name || reviewedBy.email}
+                              </span>
+                              {reviewedBy.name && reviewedBy.email
+                                ? ` (${reviewedBy.email})`
+                                : ""}{" "}
+                              on {formatDateOrFallback(application.reviewedAt, "recently")}
                             </span>
-                            {reviewedBy.name && reviewedBy.email ? ` (${reviewedBy.email})` : ""}{" "}
-                            on {formatDateOrFallback(application.reviewedAt, "recently")}
                           </span>
                         ) : isPending && application ? (
                           <span className="inline-flex items-center gap-1.5">

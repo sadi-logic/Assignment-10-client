@@ -64,7 +64,7 @@ const OUTLINE =
   "h-11 rounded-full border-brand-border bg-brand-surface px-5 text-sm font-semibold text-brand-plum hover:border-brand-plum/25 hover:bg-brand-cream hover:text-brand-plum";
 
 const CARD =
-  "rounded-[1.5rem] border border-brand-border bg-brand-surface shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)]";
+  "min-w-0 rounded-[1.5rem] border border-brand-border bg-brand-surface shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)]";
 
 const LISTING_STATUS_LABELS: Record<string, string> = {
   approved: "Live",

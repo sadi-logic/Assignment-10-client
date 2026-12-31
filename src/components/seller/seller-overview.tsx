@@ -337,7 +337,7 @@ function ApprovedOverview({ data }: { data: OverviewData }) {
       </motion.div>
 
       <section className="grid gap-4 lg:grid-cols-2">
-        <article className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5 lg:col-span-2">
+        <article className="min-w-0 rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5 lg:col-span-2">
           <div className="mb-2">
             <h2 className="font-display text-lg font-semibold tracking-[-0.02em] text-brand-plum">
               Monthly revenue trend
@@ -354,7 +354,7 @@ function ApprovedOverview({ data }: { data: OverviewData }) {
           />
         </article>
 
-        <article className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
+        <article className="min-w-0 rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
           <div className="mb-2">
             <h2 className="font-display text-lg font-semibold tracking-[-0.02em] text-brand-plum">
               Listing status distribution
@@ -375,7 +375,7 @@ function ApprovedOverview({ data }: { data: OverviewData }) {
           )}
         </article>
 
-        <article className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
+        <article className="min-w-0 rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
           <div className="mb-2">
             <h2 className="font-display text-lg font-semibold tracking-[-0.02em] text-brand-plum">
               Popular categories
@@ -399,7 +399,7 @@ function ApprovedOverview({ data }: { data: OverviewData }) {
         </article>
       </section>
 
-      <section className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
+      <section className="min-w-0 rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 px-1.5 pb-4 pt-1">
           <div>
             <h2 className="font-display text-xl font-semibold tracking-[-0.025em] text-brand-plum">
@@ -471,7 +471,7 @@ function ApprovedOverview({ data }: { data: OverviewData }) {
         )}
       </section>
 
-      <section className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
+      <section className="min-w-0 rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3 px-1.5 pb-4 pt-1">
           <div>
             <h2 className="font-display text-xl font-semibold tracking-[-0.025em] text-brand-plum">

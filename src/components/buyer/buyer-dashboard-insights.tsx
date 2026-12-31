@@ -168,7 +168,7 @@ export function BuyerDashboardInsights() {
       </section>
 
       <section className="grid gap-4 lg:grid-cols-2">
-        <article className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
+        <article className="min-w-0 rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
           <div className="mb-2">
             <h2 className="font-display text-lg font-semibold tracking-[-0.02em] text-brand-plum">
               Spending trend
@@ -187,7 +187,7 @@ export function BuyerDashboardInsights() {
           />
         </article>
 
-        <article className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
+        <article className="min-w-0 rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
           <div className="mb-2">
             <h2 className="font-display text-lg font-semibold tracking-[-0.02em] text-brand-plum">
               Order status mix
@@ -212,7 +212,7 @@ export function BuyerDashboardInsights() {
       </section>
 
       <section className="grid gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]">
-        <article className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
+        <article className="min-w-0 rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-lg font-semibold tracking-[-0.02em] text-brand-plum">
@@ -281,7 +281,7 @@ export function BuyerDashboardInsights() {
           )}
         </article>
 
-        <article className="rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
+        <article className="min-w-0 rounded-[1.5rem] border border-brand-border bg-brand-surface p-4 shadow-[0_1px_2px_rgba(36,19,47,0.04),0_24px_56px_-36px_rgba(36,19,47,0.4)] sm:p-5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
               <h2 className="font-display text-lg font-semibold tracking-[-0.02em] text-brand-plum">

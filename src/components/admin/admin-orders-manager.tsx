@@ -627,7 +627,7 @@ export function AdminOrdersManager({
                       </div>
                     </div>
 
-                    <div className="flex shrink-0 flex-col gap-2 sm:flex-row lg:w-[164px] lg:flex-col">
+                    <div className="grid shrink-0 grid-cols-1 gap-2 sm:grid-cols-2 lg:flex lg:w-[164px] lg:flex-col">
                       <Button
                         type="button"
                         variant="outline"
