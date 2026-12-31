@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { safeNextPath } from "@/lib/auth-redirect";
-import { signUp } from "@/lib/auth-client";
+import { signUp, useSession } from "@/lib/auth-client";
 import {
   authFetch,
   describeApiError,
@@ -99,6 +99,7 @@ const fieldClass =
 
 export function RegisterForm({ next }: RegisterFormProps) {
   const router = useRouter();
+  const { refetch } = useSession();
   const [showPassword, setShowPassword] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
   const [photoFile, setPhotoFile] = useState<File | null>(null);
@@ -218,6 +219,11 @@ export function RegisterForm({ next }: RegisterFormProps) {
           "Your account was created, but we couldn't upload your photo. You can add one anytime from your profile.";
       }
     }
+
+    // The photo is attached after sign-up, so the session snapshot created by
+    // signUp still has the old profileImage. Refresh it before navigating so
+    // the header account menu shows the new avatar without a hard reload.
+    await refetch();
 
     if (photoWarning) {
       toast.warning("Account created - photo not saved", {
